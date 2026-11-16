@@ -1,0 +1,5 @@
+# Test fixtures only: the obvious placeholder 0123456789abcdef... used as a fake RATE_LIMIT_PROXY_SECRET in unit,
+# integration and Node tests. Each entry is one exact finding (commit:file:rule:line); nothing broader is allowed.
+a590d22c9a948305c2ef82ac35abefffda920f86:backend/src/test/java/com/thanh/backend/common/ratelimit/ClientIpResolverTest.java:generic-api-key:18
+a590d22c9a948305c2ef82ac35abefffda920f86:backend/src/test/java/com/thanh/backend/common/ratelimit/RateLimitIT.java:generic-api-key:28
+a590d22c9a948305c2ef82ac35abefffda920f86:frontend/tests/deployment.test.cjs:generic-api-key:8
