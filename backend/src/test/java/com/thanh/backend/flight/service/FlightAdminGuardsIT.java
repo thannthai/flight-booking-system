@@ -130,7 +130,8 @@ class FlightAdminGuardsIT extends AbstractIntegrationTest {
                 .satisfies(t -> assertCode(t, ErrorCode.FLIGHT_HAS_BOOKINGS));
         assertThat(seatCount(flight)).isEqualTo(6);
 
-        OffsetDateTime later = departure.plusHours(5);
+        // PostgreSQL keeps microseconds; a nanosecond clock (Linux) would never compare equal after a round trip.
+        OffsetDateTime later = departure.plusHours(5).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         flights.updateFlight(flight, request("GD1", smallAircraft, airportA, airportB, later));
         assertThat(flights.getFlightById(flight).getDepartureTime().toInstant()).isEqualTo(later.toInstant());
     }
