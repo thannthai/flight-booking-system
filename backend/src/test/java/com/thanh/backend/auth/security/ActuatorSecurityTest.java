@@ -100,7 +100,7 @@ class ActuatorSecurityTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"/actuator", "/actuator/env", "/actuator/configprops",
-            "/actuator/beans", "/actuator/metrics", "/actuator/info", "/actuator/mappings",
+            "/actuator/beans", "/actuator/metrics", "/actuator/prometheus", "/actuator/info", "/actuator/mappings",
             "/actuator/health/db", "/actuator/health/readiness", "/api/v1/security-probe",
             "/api/v1/admin/security-probe"})
     void otherEndpointsStillRequireAuthentication(String path) throws Exception {
@@ -109,7 +109,7 @@ class ActuatorSecurityTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"/actuator/env", "/actuator/configprops", "/actuator/beans",
-            "/actuator/metrics", "/actuator/info", "/actuator/mappings"})
+            "/actuator/metrics", "/actuator/prometheus", "/actuator/info", "/actuator/mappings"})
     void sensitiveActuatorEndpointsAreNotExposedEvenForAdmin(String path) throws Exception {
         authenticateAs("ADMIN");
         mvc.perform(request(path).header("Authorization", "Bearer valid"))

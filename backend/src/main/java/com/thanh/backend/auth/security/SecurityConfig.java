@@ -2,8 +2,10 @@ package com.thanh.backend.auth.security;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -37,6 +39,32 @@ public class SecurityConfig {
     /**
      * Danh sách endpoint PUBLIC — không cần token.
      */
+
+    /**
+     * Only when Actuator runs on its own port (management.server.port, used by the load-test stack to expose
+     * Prometheus inside a private network): that port serves health and the scrape endpoint without a JWT and
+     * refuses everything else. It matches on the connector port, so the public API port keeps the chain below
+     * and /actuator/prometheus stays authenticated there.
+     */
+    @Bean
+    @Order(1)
+    @ConditionalOnProperty("management.server.port")
+    public SecurityFilterChain managementSecurityFilterChain(
+            HttpSecurity http,
+            @Value("${management.server.port}") int managementPort,
+            @Value("${server.port:8080}") int serverPort) throws Exception {
+        // On the same port this chain would match, and deny, the whole public API.
+        if (managementPort == serverPort) {
+            throw new IllegalStateException("management.server.port must differ from server.port");
+        }
+        return http.securityMatcher(request -> request.getLocalPort() == managementPort)
+                .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/actuator/health", "/actuator/prometheus").permitAll()
+                        .anyRequest().denyAll())
+                .build();
+    }
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {

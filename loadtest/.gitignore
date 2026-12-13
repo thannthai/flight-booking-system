@@ -1,0 +1,4 @@
+# Per-run artefacts and the generated throwaway password stay local.
+results/*
+!results/.gitkeep
+.runtime/
