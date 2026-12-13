@@ -118,3 +118,87 @@ tables above.
 
 payOS payment-link creation and webhooks (require the real provider or a stub); sustained soak tests; more than one
 backend instance; PostgreSQL/Redis failover; a deployed (Render/Vercel) environment; browser-level end-to-end.
+
+---
+
+# Phase 2, items 1-3: Redis outage handling and client-error statuses
+
+Same stack and method as above. "Before" is the Phase 1 code (commit `feat(loadtest): …`), "after" is the working tree
+with the changes below. `scripts/redis-outage-probe.sh` sends one request of each kind at the same moment while Redis is
+stopped (host gone) or paused (hung peer), so both rows are the same procedure.
+
+## What changed
+
+1. **Timeouts:** `spring.data.redis.timeout` and `connect-timeout` default to 1 s (were Lettuce's 60 s / ~10 s).
+   Override with `SPRING_DATA_REDIS_TIMEOUT` / `SPRING_DATA_REDIS_CONNECT_TIMEOUT`.
+2. **503 instead of 401/500 when Redis cannot be reached:** `JwtFilter` (blacklist check) and `GlobalExceptionHandler`
+   answer `503 {errorCode: SERVICE_UNAVAILABLE}` with `Retry-After: 5`. Only Redis connection failures and command
+   timeouts qualify (`RedisOutage`); any other exception still propagates. This is **fail-closed**: if you would rather
+   let requests through without the logout blacklist while Redis is down, the one place to change is the `catch` in
+   `JwtFilter.doFilterInternal`.
+3. **Framework client errors keep their status:** unknown URL 404 (`NOT_FOUND`), wrong method 405
+   (`METHOD_NOT_ALLOWED`), unsupported media type 415, malformed path variable 400 (`INVALID_INPUT`); previously all 500
+   with a stack trace in the log.
+
+## Outage probe, one request of each kind (seconds to the response)
+
+| Request | Before, stop | Before, pause | After, stop | After, pause |
+| --- | --- | --- | --- | --- |
+| Authenticated GET | 401 `Token invalid`, 60.2 s | 401, 60.0 s | **503, 1.07 s** | **503, 1.02 s** |
+| `hold-seats` | 401, 60.2 s | 401, 60.0 s | **503, 1.07 s** | **503, 1.02 s** |
+| `/auth/login` | 500, 60.2 s | 500, 60.1 s | **503, 1.19 s** (limiter off) / 3.16 s (limiter on) | 1.12 s / 3.26 s |
+| `/auth/refresh` | 500, 60.2 s | 500, 60.0 s | **503, 1.14 s** (limiter off) / 2.05 s (limiter on) | 1.03 s / 2.08 s |
+| Unknown URL under a public path | 500, 0.05 s | 500, 0.03 s | **404, 0.03 s** | **404, 0.02 s** |
+| Public seat map (no Redis) | 200 | 200 | 200 | 200 |
+
+Login and refresh also pass through the rate limiter and the failed-login limiter. Both fail open, but each costs one
+timeout first, so with the limiter on (the default configuration) login takes about three timeouts. The "limiter on"
+figures are from the same stack restarted with `LT_RATE_LIMIT=true`.
+
+## Chaos drill, Redis stopped for 75 s under load (20 hold users + 10 reads/s)
+
+| | Before | After |
+| --- | --- | --- |
+| Authenticated holds during the outage | mostly 401 after about 60 s each; 108 `200` | **1 240 × `503`**, p99 1.04 s, max 1.05 s; 100 `200` (served before the connection was noticed as dead) |
+| `401` / `500` in the outage phase | 401 present (2 385 server-side), 500 on login/refresh | **0 / 0** (enforced as thresholds) |
+| Public reads during the outage | p95 11.6 ms, all `200` | p95 11.4 ms, all `200` |
+| Hikari (peak over the whole run) | 10 active, at most 7 waiting | 10 active, at most 6 waiting; holds keep a connection while they wait out their 1 s timeout, but reads in the outage phase were not delayed (p99 23 ms) |
+| Reverse-lease and invariant checks | 0 violations | 0 violations, 0 orphan leases |
+
+**Recovery lag.** After Redis returned, holds kept failing for roughly 12-15 s under load (240 `503` in the first 15 s,
+80 more after). Both before and after the change: the lag existed in Phase 1 too. With no load, one authenticated request
+recovered 3 s after Redis came back (Lettuce logged the reconnect 2.7 s after the start). The likely cause of the longer
+lag is the JVM's 10 s negative DNS cache for the stopped container's hostname, i.e. an artefact of `docker stop`; this is
+a hypothesis, not verified. Capping Lettuce's reconnect delay is a separate knob and was not changed.
+
+## Regression check (timeouts must not turn contention into 503s)
+
+| | Result |
+| --- | --- |
+| Last-seat race 1000 × 10 | 10 winners, 9 990 clean `409`, 0 unexpected, **0 `503`**, invariants clean |
+| Mixed 1000 / 1200 / 1400 iterations/s (warm, default config) | p95 5.8 / 19.5 / 867 ms, achieved 998 / 1198 / 1260 per s, **0 % errors** (Phase 1: 7.6-12.3 / 22-32 / 816-860 ms). Exit code 99 is the `dropped_iterations` threshold at the 1400 knee, as before. |
+
+## Tests added
+
+`RedisOutageTest`, `GlobalExceptionHandlerTest` (503, 404, 405, 415, 400, DB timeout not mistaken for Redis),
+three `ActuatorSecurityTest` cases for the filter, and `RedisOutageIT` (11 tests, real application and real Redis behind
+`FaultyTcpProxy`, which can drop the host or hang the peer without touching the shared container). The IT covers the
+filter and the service layer separately because the filter already answers 503 at the blacklist check, before any
+controller runs: `holdSeats` and `createBooking` called directly roll back completely (no booking, ticket, passenger or
+orphan lease, seat unchanged, Hikari back to 0); 15 concurrent holds against a pool of 10 all fail in about 3 s with no
+pool timeout; a connection cut while a command is in flight still gives 503; login and refresh give 503.
+`AbstractIntegrationTest.redis` became `protected` for this.
+
+## Contract changes callers may notice
+
+New `errorCode` values `SERVICE_UNAVAILABLE`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE`,
+`CLIENT_ERROR`; 405, 415 and 400 (malformed path variable) instead of 500; `Retry-After: 5` on 503.
+
+## Known gaps
+
+- Frontend: a page reload during an outage shows a temporarily signed-out UI (refresh gets 503); the refresh cookie
+  survives and the session returns when Redis does. No frontend change was made.
+- Logout during an outage cannot blacklist the access token, so that token stays valid until it expires (up to 15 min).
+- Not tested: Redis answering slowly but alive (a `SET NX` that lands while its reply times out could leave an orphan
+  lease, which blocks an available seat until the key expires; `lt.sh invariants` now checks for orphans), and Redis
+  replying `LOADING` after a restart with a large dataset.

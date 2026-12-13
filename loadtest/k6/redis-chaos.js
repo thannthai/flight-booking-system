@@ -17,9 +17,15 @@ const statuses = new Counter('lt_status');
 // one sub-metric per (kind, phase, status) so the summary counts what customers actually received
 const phaseNames = ['before', 'down', 'after', 'recovered'];
 const statusCounts = {};
-['hold', 'read'].forEach((k) => phaseNames.forEach((ph) => ['200', '409', '500', '502', '503', '0'].forEach((st) => {
+['hold', 'read'].forEach((k) => phaseNames.forEach((ph) => ['200', '401', '404', '409', '500', '502', '503', '0'].forEach((st) => {
   statusCounts[`http_reqs{kind:${k},phase:${ph},status:${st}}`] = ['count>=0'];
 })));
+
+// Expectations once Redis failures are answered as 503: no request may be reported as an invalid token (401) and
+// none may hang for the old 60 s command timeout while Redis is down.
+statusCounts['http_reqs{kind:hold,phase:down,status:401}'] = ['count==0'];
+statusCounts['http_reqs{kind:hold,phase:down,status:500}'] = ['count==0'];
+statusCounts['http_req_duration{kind:hold,phase:down}'] = ['p(99)<5000', 'max<15000'];
 
 export const options = {
   summaryTrendStats: summaryStats,

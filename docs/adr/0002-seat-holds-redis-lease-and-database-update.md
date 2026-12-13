@@ -11,7 +11,7 @@ Holding a seat does two things in one transaction. Redis stores an expiring leas
 ## Consequences
 - Double allocation is prevented by the row update even if Redis misbehaves.
 - Cleanup from an older request cannot delete a newer lease, because the token must match.
-- Redis is an operational dependency for holding seats; an outage blocks new holds even while PostgreSQL is up.
+- Redis is an operational dependency for holding seats; an outage blocks new holds even while PostgreSQL is up. With a 1 s command and connect timeout (`spring.data.redis.timeout`) the failure is a fast `503 SERVICE_UNAVAILABLE` and the hold transaction rolls back, instead of a stall of up to 60 s. Every authenticated request also checks the token blacklist in Redis, so an outage answers those with 503 too (see the auth flow guide).
 - Redis and PostgreSQL do not commit together. After a rollback, the candidate lease is cleaned up best-effort and otherwise expires, so a lease can briefly outlive the database state.
 
 ## Evidence

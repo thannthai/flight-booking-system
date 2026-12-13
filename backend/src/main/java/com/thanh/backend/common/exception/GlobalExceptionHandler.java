@@ -5,10 +5,14 @@ import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -84,8 +88,30 @@ public class GlobalExceptionHandler {
                 .body(response);
     }
 
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        count("INVALID_INPUT");
+        return ResponseEntity.badRequest().body(ApiResponse.error("INVALID_INPUT", "Invalid request parameter"));
+    }
+
+    /**
+     * Catch-all. Three cases, in order: Redis unreachable (503, retry shortly), a framework client error such as an
+     * unknown URL or wrong method (its own 4xx status, not a stack trace and a 500), anything else (500).
+     */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleGeneralException(Exception ex) {
+        if (RedisOutage.isOutage(ex)) {
+            RedisOutage.logThrottled(log, "request handling", ex);
+            return serviceUnavailable();
+        }
+
+        if (ex instanceof ErrorResponse framework && framework.getStatusCode().is4xxClientError()) {
+            HttpStatusCode status = framework.getStatusCode();
+            String code = clientErrorCode(status);
+            count(code);
+            return ResponseEntity.status(status).body(ApiResponse.error(code, clientErrorMessage(status)));
+        }
+
         log.error("Unhandled exception occurred: ", ex);
 
         ErrorCode errorCode = ErrorCode.INTERNAL_ERROR;
@@ -94,5 +120,36 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(errorCode.getHttpStatus())
                 .body(response);
+    }
+
+    private ResponseEntity<ApiResponse<Void>> serviceUnavailable() {
+        ErrorCode errorCode = ErrorCode.SERVICE_UNAVAILABLE;
+        count(errorCode.name());
+        return ResponseEntity.status(errorCode.getHttpStatus())
+                .header(HttpHeaders.RETRY_AFTER, "5")
+                .body(ApiResponse.error(errorCode.name(), errorCode.getMessage()));
+    }
+
+    // The tag set stays small and fixed: never the path or the exception message.
+    private static String clientErrorCode(HttpStatusCode status) {
+        return switch (status.value()) {
+            case 400 -> "INVALID_INPUT";
+            case 404 -> "NOT_FOUND";
+            case 405 -> "METHOD_NOT_ALLOWED";
+            case 406 -> "NOT_ACCEPTABLE";
+            case 415 -> "UNSUPPORTED_MEDIA_TYPE";
+            default -> "CLIENT_ERROR";
+        };
+    }
+
+    private static String clientErrorMessage(HttpStatusCode status) {
+        return switch (status.value()) {
+            case 400 -> "Invalid request";
+            case 404 -> "Resource not found";
+            case 405 -> "HTTP method not supported for this resource";
+            case 406 -> "Requested response format is not supported";
+            case 415 -> "Request content type is not supported";
+            default -> "Request could not be processed";
+        };
     }
 }

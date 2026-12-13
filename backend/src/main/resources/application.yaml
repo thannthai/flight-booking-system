@@ -45,6 +45,10 @@ spring:
       host: ${SPRING_DATA_REDIS_HOST:localhost}
       port: ${SPRING_DATA_REDIS_PORT:6379}
       password: ${SPRING_DATA_REDIS_PASSWORD:}
+      # Without these Lettuce waits ~10 s to connect and 60 s per command, so a Redis outage stalls every
+      # request that touches Redis (token blacklist, seat leases, rate limits) for a minute.
+      timeout: ${SPRING_DATA_REDIS_TIMEOUT:1s}
+      connect-timeout: ${SPRING_DATA_REDIS_CONNECT_TIMEOUT:1s}
       ssl:
         enabled: ${SPRING_DATA_REDIS_SSL_ENABLED:false}
 

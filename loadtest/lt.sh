@@ -104,6 +104,25 @@ case "$cmd" in
       done
       echo "$m/$n"')
     echo "Redis lease owner mismatches (mismatched/live HELD): $mism"
+    # Reverse direction: a hold:seat:* key with no live HELD row of the same user is an orphan (e.g. SET NX landed but
+    # its reply timed out and the request rolled back). It makes an AVAILABLE seat unholdable until the key expires.
+    live=$(psql_exec -At -F ' ' -c "SELECT id, held_by_user FROM flight_seats WHERE status='HELD' AND held_until > clock_timestamp()")
+    orphans=$({ printf 'LIVE\n%s\n' "$live"; "${DC[@]}" exec -T redis sh -c 'for k in $(redis-cli --scan --pattern "hold:seat:*"); do echo "$k $(redis-cli get "$k")"; done' | sed 's/^/KEY /'; } | python3 -c '
+import sys
+live={}; keys=[]
+section=None
+for line in sys.stdin:
+    line=line.rstrip("\n")
+    if line=="LIVE": section="live"; continue
+    if section=="live" and line and not line.startswith("KEY "):
+        a,b=line.split(); live[a]=b
+    elif line.startswith("KEY "):
+        _,k,v=line.split(" ",2); keys.append((k.split(":")[-1], v.split(":")[0]))
+orph=[k for k in keys if live.get(k[0])!=k[1]]
+print(len(orph), "/", len(keys))
+for o in orph[:10]: print("orphan lease seat=%s redis_owner=%s db_owner=%s"%(o[0],o[1],live.get(o[0])), file=sys.stderr)')
+    echo "Orphan Redis leases (no live HELD row of the same user) (orphans/total leases): $orphans"
+    [ "${orphans%% *}" = "0" ] || rc=1
     [ "${mism%%/*}" = "0" ] || rc=1
     exit $rc ;;
   snapshot)
@@ -135,6 +154,8 @@ for x in r:
     echo "Errors by ErrorCode (approximate):";                       prom_q "sum by (code) (increase(app_errors_total[$w]))" ;;
   psql)        psql_exec "$@" ;;
   redis-stop)  "${DC[@]}" stop redis ;;
+  redis-pause) "${DC[@]}" pause redis ;;
+  redis-unpause) "${DC[@]}" unpause redis ;;
   redis-start) "${DC[@]}" start redis ;;
   down)
     "${DC[@]}" --profile k6 down "$@" ;;

@@ -4,6 +4,9 @@ import com.thanh.backend.auth.service.JwtService;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
+import io.lettuce.core.RedisCommandTimeoutException;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -24,10 +27,12 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -123,6 +128,34 @@ class ActuatorSecurityTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("Invalid JWT"));
         verifyNoInteractions(userDetailsService);
+    }
+
+    @Test
+    void redisConnectionFailureIs503NotAnInvalidToken() throws Exception {
+        when(jwtService.validateAccessToken("redis-down")).thenThrow(new RedisConnectionFailureException("refused"));
+        mvc.perform(request("/api/v1/security-probe").header("Authorization", "Bearer redis-down"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Retry-After", "5"))
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.errorCode").value("SERVICE_UNAVAILABLE"));
+        verifyNoInteractions(userDetailsService);
+    }
+
+    @Test
+    void redisCommandTimeoutIs503() throws Exception {
+        when(jwtService.validateAccessToken("redis-slow")).thenThrow(
+                new QueryTimeoutException("timed out", new RedisCommandTimeoutException("Command timed out")));
+        mvc.perform(request("/api/v1/security-probe").header("Authorization", "Bearer redis-slow"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.errorCode").value("SERVICE_UNAVAILABLE"));
+    }
+
+    @Test
+    void failuresThatAreNotRedisOutagesAreNotHiddenAs503() {
+        when(jwtService.validateAccessToken("bug")).thenThrow(new IllegalStateException("bug"));
+        when(jwtService.validateAccessToken("sql")).thenThrow(new QueryTimeoutException("SQL timeout"));
+        assertThrows(Exception.class, () -> mvc.perform(request("/api/v1/security-probe").header("Authorization", "Bearer bug")));
+        assertThrows(Exception.class, () -> mvc.perform(request("/api/v1/security-probe").header("Authorization", "Bearer sql")));
     }
 
     @Test
