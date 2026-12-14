@@ -105,6 +105,16 @@ public class GlobalExceptionHandler {
             return serviceUnavailable();
         }
 
+        if (isLockTimeout(ex)) {
+            // A row lock held by another transaction was not released within lock_timeout. Transient and safe to
+            // retry: the whole request rolled back. For the payOS webhook a non-2xx makes the provider resend.
+            log.warn("Row lock wait timed out, answering 503: {}", ex.getClass().getSimpleName());
+            ErrorCode busy = ErrorCode.RESOURCE_BUSY;
+            count(busy.name());
+            return ResponseEntity.status(busy.getHttpStatus()).header(HttpHeaders.RETRY_AFTER, "2")
+                    .body(ApiResponse.error(busy.name(), busy.getMessage()));
+        }
+
         if (ex instanceof ErrorResponse framework && framework.getStatusCode().is4xxClientError()) {
             HttpStatusCode status = framework.getStatusCode();
             String code = clientErrorCode(status);
@@ -120,6 +130,22 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(errorCode.getHttpStatus())
                 .body(response);
+    }
+
+    private static boolean isLockTimeout(Throwable error) {
+        Throwable current = error;
+        for (int depth = 0; current != null && depth < 10; depth++) {
+            if (current instanceof org.springframework.dao.PessimisticLockingFailureException
+                    || current instanceof jakarta.persistence.PessimisticLockException
+                    || current instanceof jakarta.persistence.LockTimeoutException) {
+                return true;
+            }
+            if (current.getCause() == current) {
+                return false;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     private ResponseEntity<ApiResponse<Void>> serviceUnavailable() {

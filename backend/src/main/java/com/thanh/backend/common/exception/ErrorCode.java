@@ -62,6 +62,7 @@ public enum ErrorCode {
     PAYMENT_LINK_EXPIRED(HttpStatus.BAD_REQUEST, "Payment link has expired"),
     INVALID_WEBHOOK_SIGNATURE(HttpStatus.BAD_REQUEST, "Invalid webhook signature"),
     PAYMENT_GATEWAY_ERROR(HttpStatus.BAD_GATEWAY, "Payment gateway communication error"),
+    RESOURCE_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "This resource is being updated, please retry shortly"),
     SERVICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Service temporarily unavailable, please retry shortly"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error");
 

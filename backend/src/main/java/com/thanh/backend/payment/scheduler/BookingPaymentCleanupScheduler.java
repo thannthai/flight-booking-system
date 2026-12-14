@@ -94,8 +94,8 @@ public class BookingPaymentCleanupScheduler {
 
     private void expireSingleBooking(Long bookingId, OffsetDateTime cutoffTime) {
         Long orderCodeToCancel = transactionTemplate.execute(status -> {
-            // A row lock held elsewhere must cost this booking one short wait, not stall the only scheduler thread.
-            bookingRepository.setLocalLockTimeout("3s");
+            // findByIdForUpdate bounds the wait for a row lock held elsewhere (a short wait for this booking, not a
+            // stall of the only scheduler thread).
             // Lock theo thứ tự toàn cục: Booking -> Payment
             Optional<Booking> bookingOpt = bookingRepository.findByIdForUpdate(bookingId);
             if (bookingOpt.isEmpty()) {

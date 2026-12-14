@@ -1,14 +1,13 @@
 package com.thanh.backend.booking.repository;
 
 import com.thanh.backend.booking.entity.Booking;
+import com.thanh.backend.common.persistence.LockTimeoutSupport;
 import jakarta.persistence.LockModeType;
-import jakarta.persistence.QueryHint;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
@@ -17,7 +16,7 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface BookingRepository extends JpaRepository<Booking, Long> {
+public interface BookingRepository extends JpaRepository<Booking, Long>, LockTimeoutSupport<Booking, Long> {
 
     Optional<Booking> findByPnr(String pnr);
 
@@ -36,17 +35,18 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     Page<Booking> findByUserId(@Param("userId") Long userId, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @QueryHints({@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000")})
     @Query("SELECT b FROM Booking b WHERE b.id = :id")
-    Optional<Booking> findByIdForUpdate(@Param("id") Long id);
+    Optional<Booking> selectByIdForUpdate(@Param("id") Long id);
 
     /**
-     * Applies a PostgreSQL {@code lock_timeout} to the current transaction only. The {@code lock.timeout} hint on
-     * {@link #findByIdForUpdate} is ignored by Hibernate's PostgreSQL dialect (it only honours NOWAIT and SKIP LOCKED),
-     * so without this a row lock held elsewhere is waited for indefinitely.
+     * Locks the booking row. Must run inside a transaction: it first sets a real {@code lock_timeout} (the JPA lock
+     * timeout hint does nothing on PostgreSQL, see {@link LockTimeoutSupport}), so a row locked elsewhere fails after
+     * {@value LockTimeoutSupport#LOCK_WAIT} instead of waiting forever.
      */
-    @Query(value = "SELECT set_config('lock_timeout', :timeout, true)", nativeQuery = true)
-    String setLocalLockTimeout(@Param("timeout") String timeout);
+    default Optional<Booking> findByIdForUpdate(Long id) {
+        setLocalLockTimeout(LOCK_WAIT);
+        return selectByIdForUpdate(id);
+    }
 
     /** One expired, still-pending booking: its id and the deadline it is ordered by. */
     interface ExpiredBookingKey {
