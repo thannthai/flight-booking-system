@@ -81,6 +81,29 @@ The backend modules share one application and database. The browser calls same-o
 
 ## Run Locally
 
+### Chạy demo local bằng Docker Compose
+
+Cần Docker Compose và OpenSSL. Từ thư mục gốc của repo:
+
+```sh
+sh scripts/compose-env.sh
+docker compose -f docker-compose.full.yml config --quiet
+docker compose -f docker-compose.full.yml up -d --build
+docker compose -f docker-compose.full.yml ps
+```
+
+Khi các service báo `healthy`, mở **http://localhost:3000** và chọn **Try demo**. Stack chạy PostgreSQL 17, Redis 7, Spring Boot và nginx phục vụ SPA. nginx là service duy nhất mở cổng trên máy chủ, tại `127.0.0.1:3000`. Đây là demo local qua HTTP, không có TLS, với `COOKIE_SECURE=false`. Tài khoản demo dùng thanh toán mô phỏng. Các khóa payOS trong stack chỉ là giá trị giả.
+
+Script tạo JWT secret và mật khẩu ngẫu nhiên trong `.env.compose/`, thư mục đã được Git bỏ qua. Chạy lại script sẽ dùng lại các file hiện có để khớp mật khẩu của volume PostgreSQL. Compose nạp ba hãng bay mẫu sau Flyway. Backend dùng các hãng này để sinh lịch demo cho 30 ngày, với các chuyến sắp khởi hành được bỏ qua theo quy tắc hiện có.
+
+Dọn container và xóa dữ liệu demo trong volume PostgreSQL:
+
+```sh
+docker compose -f docker-compose.full.yml down -v
+```
+
+### Chạy từng thành phần để phát triển
+
 ### Prerequisites
 
 - JDK 21.

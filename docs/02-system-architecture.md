@@ -170,7 +170,7 @@ Concurrency and recovery behavior are exercised by the [backend integration test
 
 ### 5.1 Frontend and API proxy
 
-The App Router supplies the main booking page and `/payment/[result]`. The main page composes search, passenger entry, seat selection and payment steps. Domain components own forms/interactions; shared checkout models/builders map data to API DTOs.
+React Router supplies the main booking page and `/payment/:result`. The main page composes search, passenger entry, seat selection and payment steps. Domain components own forms/interactions; shared checkout models/builders map data to API DTOs.
 
 The browser API facade delegates HTTP transport, session coordination and typed domain methods to separate helpers. Browser requests target same-origin `/api/v1`; Vite forwards them to the local upstream configured through server-only `BACKEND_API_URL`. nginx uses its configured upstream in production. The proxy does not calculate authoritative fares, decide ownership or confirm payment.
 
@@ -215,6 +215,8 @@ These events and jobs run inside Spring Boot. In-process asynchronous execution 
 **Sources:** [gateway adapter](../backend/src/main/java/com/thanh/backend/payment/service/impl/PayOSGatewayServiceImpl.java), [success event](../backend/src/main/java/com/thanh/backend/payment/event/PaymentSuccessEvent.java), [timeout job](../backend/src/main/java/com/thanh/backend/payment/scheduler/BookingPaymentCleanupScheduler.java), [demo generator](../backend/src/main/java/com/thanh/backend/flight/demo/DemoFlightGenerator.java).
 
 ### 5.5 Deployment configuration boundary
+
+Bản demo local dùng [docker-compose.full.yml](../docker-compose.full.yml). nginx phục vụ SPA qua `http://localhost:3000` và chuyển tiếp API đến `backend:8080` trên network nội bộ. PostgreSQL và Redis cũng chỉ có mặt trên network nội bộ. Stack chạy profile `demo`, dùng cookie `Secure=false` cho HTTP local và trỏ cả allowlist demo payment lẫn demo flights vào chính DB của stack. [Cách chạy demo](../README.md#chạy-demo-local-bằng-docker-compose)
 
 The [production environment validator](../backend/src/main/java/com/thanh/backend/common/config/ProductionEnvironmentValidator.java) checks required credentials and HTTPS settings before datasource initialization.
 
