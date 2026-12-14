@@ -29,6 +29,19 @@ services:
       timeout: 3s
       retries: 12
 
+  mailpit:
+    image: axllent/mailpit:v1.27.4
+    environment:
+      MP_DATABASE: /data/mailpit.db
+      MP_DISABLE_VERSION_CHECK: "true"
+    ports:
+      - "127.0.0.1:8025:8025"
+    volumes:
+      - mailpit_data:/data
+    networks: [edge, internal]
+    cpus: 0.5
+    mem_limit: 128m
+
   backend:
     build: ./backend
     env_file: ./.env.compose/backend.env
@@ -39,6 +52,9 @@ services:
       SPRING_PROFILES_ACTIVE: demo
       COOKIE_SECURE: "false"
       CORS_ALLOWED_ORIGINS: http://localhost:3000
+      SPRING_MAIL_HOST: mailpit
+      SPRING_MAIL_PORT: "1025"
+      NOTIFICATION_FROM: tickets@skyway.example
       RATE_LIMIT_TRUSTED_PROXY_HOPS: "1"
       RATE_LIMIT_PROXY_SECRET: ""
       PAYOS_CLIENT_ID: fake-compose-client-id
@@ -92,3 +108,4 @@ networks:
 
 volumes:
   postgres_data:
+  mailpit_data:

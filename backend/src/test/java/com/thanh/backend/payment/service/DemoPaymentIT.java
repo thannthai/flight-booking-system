@@ -109,6 +109,11 @@ class DemoPaymentIT extends AbstractIntegrationTest {
         var before=db.queryForMap("SELECT * FROM payments WHERE id=?",payment.getId());
         payments.confirmDemoPayment(payment.getId(),uid);
         assertEquals(before,db.queryForMap("SELECT * FROM payments WHERE id=?",payment.getId()));
+        assertEquals(1, db.queryForObject("""
+                SELECT count(*) FROM notifications
+                WHERE booking_id=? AND type='TICKET_ISSUED' AND status='PENDING'
+                  AND recipient_email='audit@example.invalid' AND text_body LIKE ?
+                """, Integer.class, booking.getId(), "%" + booking.getPnr() + "%"));
         verify(gateway,never()).createPaymentLink(any());verify(gateway,never()).getPaymentLinkInformation(any());
     }
     @Test void ownershipDeadlineAndRealProviderAreEnforced() throws Exception {

@@ -50,12 +50,14 @@ flowchart LR
     PG[(PostgreSQL)]
     Redis[(Redis)]
     PayOS["payOS"]
+    SMTP["SMTP server (Mailpit in local Compose)"]
     OpenFreeMap["OpenFreeMap"]
 
     Browser <-->|Pages and same-origin API requests| Frontend
     Frontend <-->|REST /api/v1| Backend
     Backend <-->|Persistent business records| PG
     Backend <-->|Seat leases and auth state| Redis
+    Backend -->|Send ticket email| SMTP
     Backend -->|Create, query or cancel payment link| PayOS
     PayOS -->|Webhook verified by backend| Backend
     Browser -->|Public map style and tiles| OpenFreeMap
@@ -82,7 +84,7 @@ The browser does not access PostgreSQL or Redis. It can open payOS checkout, but
 | `flight` | Flight search/details, seat maps and initial seat inventory, flight administration and optional demo generation. |
 | `booking` | Seat holds, passenger directory, booking/leg/passenger/ticket records, pricing and pending-booking cancellation. |
 | `payment` | Payment intents, payOS adapter/configuration, verified webhook processing, cancellation coordination, the payment-success event and unpaid-booking timeout cleanup. |
-| `notification` | Notification entities, status/type definitions and persistence. No workflow writes them yet; booking confirmation is shown in the web app. |
+| `notification` | Outbox vé điện tử, snapshot nội dung, worker SMTP và lịch retry. |
 | `common` | API/page envelopes, error handling, shared entity metadata, JPA timestamp auditing, cookie utilities and production environment validation. |
 
 ### 3.2 Level 3: Module components and dependencies
@@ -96,13 +98,14 @@ flowchart TB
         Payment["payment"]
         Flight["flight"]
         Auth["auth<br/>Identity and security"]
-        Notification["notification<br/>Records and persistence"]
+        Notification["notification<br/>Ticket email outbox and SMTP worker"]
 
         Catalog["Catalog support<br/>airport · aircraft · airline"]
         Common["common<br/>Shared infrastructure"]
 
         Booking -->|cancel payment, payment provider| Payment
         Payment -->|booking and ticket updates| Booking
+        Payment -->|write ticket email outbox in the payment transaction| Notification
         Booking -->|flight and seat access| Flight
         Payment -->|seat release| Flight
         Booking -->|user context| Auth
@@ -202,7 +205,8 @@ The frontend renders the returned QR payload locally and periodically reads paym
 
 | Mechanism | Implemented interaction |
 | --- | --- |
-| Payment success event | Published in-process after the payment transaction commits. No listener is registered today, so it sends no email or notification; customers see the confirmation in the web app. |
+| Outbox vé điện tử | Payment ghi snapshot khi commit `SUCCESS`, `COMPLETED` và `ISSUED`. Worker độc lập nhận việc qua PostgreSQL và gọi SMTP sau khi commit lượt nhận. |
+| Payment success event | Sự kiện nội bộ sau commit. Việc gửi email dựa vào outbox đã lưu. |
 | Provider link cancellation | Submitted through an asynchronous gateway method; it does not itself refund money. |
 | Unpaid-booking cleanup | A scheduled job in `payment` processes overdue pending bookings, updates local state/releases seats, then requests provider cancellation when applicable. |
 | Optional demo generation | A startup/scheduled process in `flight` generates simulated inventory through a transactional writer, subject to environment/target checks and inventory budgets. |
@@ -303,4 +307,4 @@ The table summarizes the main choices; the [decision records](adr/README.md) giv
 | Webhook confirmation | Payment settlement is observed independently of whether the browser returns. | Confirmation depends on provider delivery/verification; the customer may wait while polling. |
 | Separate payment intent and provider call | Slow external HTTP does not hold the preparation transaction open. | Partial initialization is a valid intermediate condition requiring reuse/reconciliation. |
 | Same-origin frontend proxy | A consistent browser API path supports cookie-based refresh. | Adds a forwarding boundary whose configuration and cookie behavior need integration testing. |
-| In-process asynchronous work | Simple follow-up processing without operating a message broker. | No durable delivery, replay or retry guarantee for notifications/provider follow-up. |
+| In-process asynchronous work | Simple follow-up processing without operating a message broker. | Provider follow-up is best effort. Ticket email uses the PostgreSQL outbox with bounded retries. |

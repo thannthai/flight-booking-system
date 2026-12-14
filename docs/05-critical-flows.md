@@ -76,14 +76,14 @@ sequenceDiagram
         alt payment already SUCCESS, PAID_AFTER_TERMINAL or refund decided
             Note over API,DB: Duplicate delivery, original result is kept
         else on time, exact amount, booking PENDING, payment PENDING
-            API->>DB: Payment SUCCESS, booking COMPLETED, tickets ISSUED
+            API->>DB: Payment SUCCESS, booking COMPLETED, tickets ISSUED, insert TICKET_ISSUED outbox
         else late, wrong amount, or booking no longer PENDING
             API->>DB: Payment PAID_AFTER_TERMINAL with REFUND_REQUIRED
             Note over API,DB: Booking is not reopened and seats are not re-allocated
         end
         API->>DB: Commit
         API-->>P: Acknowledge
-        API->>API: After commit, publish the success event (no listener is registered today)
+        API->>API: Publish the existing in-process success event after commit
     end
 ```
 
@@ -102,6 +102,27 @@ sequenceDiagram
 Payment-link creation is refused when any leg of the booking is on a flight that is no longer sellable (cancelled or departed), so a customer cannot start paying for a flight the airline has withdrawn. Payment-link creation follows the same discipline: a short transaction prepares the payment intent, the payOS call happens with no database lock held, and a second short transaction attaches the URL and QR data only if the payment is still pending. Whenever both rows are locked, the booking row is locked before the payment row.
 
 **Sources:** [PaymentWebhookController](../backend/src/main/java/com/thanh/backend/payment/controller/PaymentWebhookController.java), [PaymentServiceImpl](../backend/src/main/java/com/thanh/backend/payment/service/impl/PaymentServiceImpl.java), [PayOSGatewayServiceImpl](../backend/src/main/java/com/thanh/backend/payment/service/impl/PayOSGatewayServiceImpl.java). **Tests:** [`WebhookIdempotencyIT`](../backend/src/test/java/com/thanh/backend/payment/service/WebhookIdempotencyIT.java), [`CancelPaymentLifecycleIT`](../backend/src/test/java/com/thanh/backend/payment/service/CancelPaymentLifecycleIT.java).
+
+### 2.1 Gửi vé điện tử qua transactional outbox
+
+Webhook hợp lệ và xác nhận demo dùng chung `completePayment`. Sau khi khóa Booking → Payment, backend cập nhật payment, booking và ticket rồi ghi snapshot email `TICKET_ISSUED` trong cùng transaction. Rollback bỏ cả dòng outbox. Unique index và `ON CONFLICT DO NOTHING` giữ một dòng cho mỗi booking.
+
+```mermaid
+sequenceDiagram
+    participant W as Notification worker
+    participant DB as PostgreSQL
+    participant M as SMTP
+    W->>DB: Claim due job with FOR UPDATE SKIP LOCKED
+    W->>DB: Set SENDING, increment attempts, set lease and commit
+    W->>M: Send snapshot with stable Message-ID
+    alt SMTP accepted
+        W->>DB: Mark SENT if claim attempt still matches
+    else SMTP failure
+        W->>DB: Schedule exponential retry or mark FAILED
+    end
+```
+
+Hai replica có thể chạy worker đồng thời. Claim được commit trước khi gọi SMTP. Khi lease hết hạn, worker khác có thể nhận lại và tăng `attempts`. Nếu tiến trình dừng sau khi SMTP nhận thư nhưng trước khi ghi `SENT`, thư có thể được gửi lại với cùng Message-ID. Lỗi SMTP chỉ cập nhật outbox. [ADR 0009](adr/0009-ticket-email-transactional-outbox.md)
 
 ## 3. Unpaid booking expiry
 

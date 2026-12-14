@@ -178,6 +178,39 @@ class MigrationUpgradeIT {
     }
 
     @Test
+    @Order(2)
+    void ticketOutboxPreservesLegacyDeliveryAndRestrictsDuplicateOrIncompleteJobs() {
+        flyway.migrate();
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("14");
+        assertThat(db.queryForMap("""
+                SELECT status, attempts, text_body, locked_until, next_attempt_at, recipient_email
+                FROM notifications WHERE booking_id=? AND type='TICKET_ISSUED'
+                """, bookingId)).containsEntry("status", "SENT").containsEntry("attempts", 0)
+                .containsEntry("text_body", null).containsEntry("locked_until", null)
+                .containsEntry("next_attempt_at", null).containsEntry("recipient_email", "legacy@example.invalid");
+
+        assertThatThrownBy(() -> db.update("""
+                INSERT INTO notifications (booking_id, user_id, type, recipient_email, status)
+                SELECT id,user_id,'TICKET_ISSUED','legacy@example.invalid','SENT' FROM booking WHERE id=?
+                """, bookingId)).isInstanceOf(DataIntegrityViolationException.class);
+
+        long id = insert("""
+                INSERT INTO booking (pnr,user_id,trip_type,base_amount,tax_amount,discount_amount,total_amount,status,payment_deadline)
+                SELECT 'OUTBOX-V14',user_id,trip_type,base_amount,tax_amount,discount_amount,total_amount,status,payment_deadline
+                FROM booking WHERE id=?
+                """, bookingId);
+        assertThatThrownBy(() -> db.update("""
+                INSERT INTO notifications (booking_id,user_id,type,recipient_email,status)
+                SELECT id,user_id,'TICKET_ISSUED','local@example.invalid','PENDING' FROM booking WHERE id=?
+                """, id)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(db.update("""
+                INSERT INTO notifications (booking_id,user_id,type,recipient_email,status,next_attempt_at,text_body,html_body)
+                SELECT id,user_id,'TICKET_ISSUED','local@example.invalid','PENDING',now(),'text','html'
+                FROM booking WHERE id=?
+                """, id)).isEqualTo(1);
+    }
+
+    @Test
     @Order(3)
     void migrationsAreIdempotentOnceUpToDate() {
         flyway.migrate();

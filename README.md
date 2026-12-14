@@ -25,7 +25,7 @@ Flights marked `DEMO` are simulated inventory. Printed e-tickets are demo bookin
 - **Authentication:** registration, login, refresh and logout with account-bound checkout cleanup.
 - **Administration APIs:** airport, airline, aircraft and flight management.
 
-Email and in-app notifications are not implemented; confirmation is shown in the web app (payment result and My Bookings). Voucher application and refund execution remain planned workflows.
+Khách nhận email vé điện tử sau khi thanh toán thành công. Xác nhận cũng hiển thị trong trang kết quả và My Bookings. Voucher application and refund execution remain planned workflows.
 
 ## Technical Highlights
 
@@ -101,6 +101,14 @@ Dọn container và xóa dữ liệu demo trong volume PostgreSQL:
 ```sh
 docker compose -f docker-compose.full.yml down -v
 ```
+
+### Xem email demo bằng Mailpit
+
+Mở **http://127.0.0.1:8025** sau khi chạy Compose. Chọn **Try demo**, đặt vé bằng địa chỉ liên hệ giả như `traveler@example.invalid` rồi xác nhận thanh toán demo. Mailpit hiển thị email vé với PNR, hành trình, giờ bay theo múi giờ sân bay, hành khách, ghế và tổng tiền. Cùng quy trình này dùng được với [hai instance backend](#chạy-2-instance-backend). SMTP chỉ dùng trong mạng Compose. UI và API Mailpit chỉ mở trên loopback.
+
+Có thể đọc hộp thư demo qua `curl http://127.0.0.1:8025/api/v1/messages`. Nếu Mailpit dừng, thanh toán demo vẫn hoàn tất và worker thử gửi lại theo lịch. `down -v` xóa cả hộp thư demo.
+
+Ngoài Compose, cấu hình `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT` và `NOTIFICATION_FROM` để bật gửi mail. Có thể đặt `NOTIFICATION_ENABLED=false` để tạm dừng worker. Khi thiếu host hoặc địa chỉ gửi, backend vẫn ghi outbox và chờ cấu hình. [ADR 0009](docs/adr/0009-ticket-email-transactional-outbox.md)
 
 ### Chạy 2 instance backend
 

@@ -52,6 +52,21 @@ public class Notification extends BaseEntity {
     @Column(name = "error_message", columnDefinition = "TEXT")
     private String errorMessage;
 
+    @Column(nullable = false)
+    private int attempts;
+
+    @Column(name = "next_attempt_at")
+    private OffsetDateTime nextAttemptAt;
+
+    @Column(name = "locked_until")
+    private OffsetDateTime lockedUntil;
+
+    @Column(name = "text_body", columnDefinition = "TEXT")
+    private String textBody;
+
+    @Column(name = "html_body", columnDefinition = "TEXT")
+    private String htmlBody;
+
     @Column(name = "sent_at")
     private OffsetDateTime sentAt;
 }

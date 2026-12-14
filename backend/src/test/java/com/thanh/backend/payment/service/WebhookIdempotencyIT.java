@@ -179,6 +179,7 @@ class WebhookIdempotencyIT extends AbstractIntegrationTest {
             assertEquals(2, pids.size());
             assertEquals(1, db.queryForObject("SELECT count(*) FROM webhook_writes WHERE payment_id=?", Integer.class, payment.getId()));
             assertEquals(cancelled ? 0 : 1, events.counts.getOrDefault(booking.getId(), 0));
+            assertEquals(cancelled ? 0 : 1, ticketNotifications(booking.getId()));
             assertEquals(cancelled ? "PAID_AFTER_TERMINAL" : "SUCCESS", db.queryForObject("SELECT status FROM payments WHERE id=?", String.class, payment.getId()));
             assertEquals(cancelled ? "REFUND_REQUIRED" : "NONE", db.queryForObject("SELECT refund_status FROM payments WHERE id=?", String.class, payment.getId()));
             assertEquals(cancelled ? "CANCELLED" : "COMPLETED", state(booking.getId()));
@@ -189,6 +190,7 @@ class WebhookIdempotencyIT extends AbstractIntegrationTest {
             payments.processWebhookPayment(hook(payment));
             assertEquals(before, snapshot(payment.getId()));
             assertEquals(cancelled ? 0 : 1, events.counts.getOrDefault(booking.getId(), 0));
+            assertEquals(cancelled ? 0 : 1, ticketNotifications(booking.getId()));
         } finally {
             release.countDown();
             finish.countDown();
@@ -219,6 +221,7 @@ class WebhookIdempotencyIT extends AbstractIntegrationTest {
         assertEquals(before, snapshot(payment.getId()));
         assertEquals("CANCELLED", state(booking.getId()));
         assertEquals("AVAILABLE", db.queryForObject("SELECT status FROM flight_seats WHERE id=?", String.class, seat));
+        assertEquals(0, ticketNotifications(booking.getId()));
         assertEquals("CANCELLED", db.queryForObject("SELECT status FROM tickets WHERE booking_id=?", String.class, booking.getId()));
         assertEquals(0, events.counts.getOrDefault(booking.getId(), 0));
     }
@@ -241,6 +244,7 @@ class WebhookIdempotencyIT extends AbstractIntegrationTest {
         assertEquals("NONE", db.queryForObject("SELECT refund_status FROM payments WHERE id=?", String.class, payment.getId()));
         assertEquals("COMPLETED", state(booking.getId()));
         assertEquals(1, events.counts.get(booking.getId()));
+        assertEquals(1, ticketNotifications(booking.getId()));
     }
 
 
@@ -261,6 +265,7 @@ class WebhookIdempotencyIT extends AbstractIntegrationTest {
         assertEquals("CANCELLED", state(booking.getId()));
         assertEquals("CANCELLED", db.queryForObject("SELECT status FROM tickets WHERE booking_id=?", String.class, booking.getId()));
         assertEquals("AVAILABLE", db.queryForObject("SELECT status FROM flight_seats WHERE id=?", String.class, seat));
+        assertEquals(0, ticketNotifications(booking.getId()));
         assertEquals(0, events.counts.getOrDefault(booking.getId(), 0));
     }
 
@@ -282,6 +287,7 @@ class WebhookIdempotencyIT extends AbstractIntegrationTest {
         assertEquals(before, snapshot(payment.getId()));
         assertEquals("COMPLETED", state(booking.getId()));
         assertEquals(1, events.counts.get(booking.getId()));
+        assertEquals(1, ticketNotifications(booking.getId()));
     }
 
     @Test
@@ -307,7 +313,19 @@ class WebhookIdempotencyIT extends AbstractIntegrationTest {
         long seat = seat("1A");
         var booking = book(user, seat);
         var payment = payments.createPaymentLink(booking.getId(), uid);
-        db.execute("CREATE FUNCTION reject_webhook() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.status='SUCCESS' THEN RAISE EXCEPTION 'test commit rejection' USING ERRCODE='23514'; END IF; RETURN NEW; END $$");
+        db.execute("""
+                CREATE FUNCTION reject_webhook() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                    IF NEW.status = 'SUCCESS' THEN
+                        IF NOT EXISTS (SELECT 1 FROM notifications
+                                       WHERE booking_id = NEW.booking_id AND type = 'TICKET_ISSUED') THEN
+                            RAISE EXCEPTION 'outbox row missing before commit';
+                        END IF;
+                        RAISE EXCEPTION 'test commit rejection' USING ERRCODE='23514';
+                    END IF;
+                    RETURN NEW;
+                END $$
+                """);
         db.execute("CREATE CONSTRAINT TRIGGER reject_webhook AFTER UPDATE ON payments DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION reject_webhook()");
         try {
             RuntimeException failure = assertThrows(RuntimeException.class, () -> payments.processWebhookPayment(hook(payment)));
@@ -319,12 +337,19 @@ class WebhookIdempotencyIT extends AbstractIntegrationTest {
             assertEquals("PENDING", state(booking.getId()));
             assertEquals("PENDING", db.queryForObject("SELECT status FROM tickets WHERE booking_id=?", String.class, booking.getId()));
             assertEquals(0, events.counts.getOrDefault(booking.getId(), 0));
+            assertEquals(0, ticketNotifications(booking.getId()));
         } finally {
             db.execute("DROP TRIGGER reject_webhook ON payments");
             db.execute("DROP FUNCTION reject_webhook()");
         }
         payments.processWebhookPayment(hook(payment));
         assertEquals(1, events.counts.get(booking.getId()));
+        assertEquals(1, ticketNotifications(booking.getId()));
+    }
+
+    private int ticketNotifications(long bookingId) {
+        return db.queryForObject("SELECT count(*) FROM notifications WHERE booking_id=? AND type='TICKET_ISSUED'",
+                Integer.class, bookingId);
     }
 
     private Map<String, Object> snapshot(long paymentId) {

@@ -37,7 +37,8 @@ class ArchitectureTest {
             "aircraft", Set.of("common", "flight", "airline"),
             "flight", Set.of("common", "auth", "airport", "airline", "aircraft"),
             "booking", Set.of("common", "auth", "flight", "airport", "airline", "payment"),
-            "payment", Set.of("common", "auth", "flight", "booking"),
+            // Payment enqueues an outbox snapshot in the same transaction as ticket issuance.
+            "payment", Set.of("common", "auth", "flight", "booking", "notification"),
             "notification", Set.of("common", "auth", "booking")
     );
 

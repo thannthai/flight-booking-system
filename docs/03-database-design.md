@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-PostgreSQL stores accounts, flight inventory, reservations, tickets, payments and notification records. The backend shares one relational database, allowing related booking/payment changes to use local transactions. Flyway V1–V12 define the physical schema; JPA/Hibernate maps and validates application entities.
+PostgreSQL stores accounts, flight inventory, reservations, tickets, payments and notification records. The backend shares one relational database, allowing related booking/payment changes to use local transactions. Flyway V1–V14 define the physical schema; JPA/Hibernate maps and validates application entities.
 
 Redis separately manages temporary seat leases and authentication state. PostgreSQL remains authoritative for persisted business outcomes.
 
@@ -27,7 +27,7 @@ The schema contains **16 application tables**. Each uses a numeric `id` primary 
 | Tickets | `tickets` | Passenger entitlement for a booking leg and optional seat. |
 | Tickets | `add_on_services` | Purchased add-on descriptions, prices and quantities. |
 | Payment | `payments` | Payment intents, provider references and receipt/refund-review state. |
-| Notifications | `notifications` | Reserved for confirmation recipients and outcomes; no workflow writes it yet. |
+| Notifications | `notifications` | Transactional outbox cho email `TICKET_ISSUED` và lịch sử gửi. |
 | Schema support | `vouchers` | Discount definitions; no implemented voucher workflow. |
 | Schema support | `audit_logs` | Administrative action records; no implemented audit-log workflow. |
 
@@ -128,6 +128,13 @@ erDiagram
 ### 3.3 Payment and notifications
 
 Payments and notifications each belong to a booking.
+
+V14 giới hạn một dòng `TICKET_ISSUED` cho mỗi cặp `(booking_id, type)` bằng unique index có điều kiện. Worker tìm các dòng `PENDING` hoặc `SENDING` đến hạn qua index trên `COALESCE(locked_until, next_attempt_at)` và `id`.
+
+- `text_body` và `html_body` chứa snapshot đã dựng để gửi. Snapshot giữ PNR, hành trình, giờ sân bay, tên hành khách, ghế và tổng tiền. Nội dung không chứa giấy tờ, ngày sinh hay mật khẩu.
+- `attempts` tăng khi nhận lease và làm điều kiện xác nhận kết quả, để lượt cũ không ghi đè lượt mới. `next_attempt_at` lưu lịch thử lại. `locked_until` lưu hạn lease.
+- `sent_at` ghi thời điểm SMTP chấp nhận thư. `error_message` giữ mã lỗi cố định, không giữ phản hồi từ SMTP. Các dòng `SENT` và `FAILED` trước V14 giữ nguyên trạng thái; migration không gửi lại vé lịch sử.
+
 
 Payments support the `DEMO` provider alongside existing provider values.
 

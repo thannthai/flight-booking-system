@@ -17,6 +17,11 @@ management:
 spring:
   config:
     import: classpath:demo-flight-templates.yaml
+  mail:
+    properties:
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
   application:
     name: backend
 
@@ -70,6 +75,14 @@ cookie:
   secure: false
 
 app:
+  notification:
+    enabled: ${NOTIFICATION_ENABLED:true}
+    from: ${NOTIFICATION_FROM:}
+    poll-interval: ${NOTIFICATION_POLL_INTERVAL:PT5S}
+    batch-size: ${NOTIFICATION_BATCH_SIZE:5}
+    max-attempts: ${NOTIFICATION_MAX_ATTEMPTS:5}
+    lease: ${NOTIFICATION_LEASE:PT2M}
+    initial-backoff: ${NOTIFICATION_INITIAL_BACKOFF:PT15S}
   demo-flights:
     enabled: ${DEMO_FLIGHTS_ENABLED:false}
     allowed-jdbc-url: ${DEMO_FLIGHTS_ALLOWED_JDBC_URL:}

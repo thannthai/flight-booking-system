@@ -100,7 +100,8 @@ class PaymentServiceImplTest {
                 new com.thanh.backend.payment.config.DemoPaymentConfiguration(new org.springframework.mock.env.MockEnvironment()),
                 paymentMapper,
                 eventPublisher,
-                transactionTemplate
+                transactionTemplate,
+                org.mockito.Mockito.mock(com.thanh.backend.notification.service.TicketEmailOutbox.class)
         );
 
         ReflectionTestUtils.setField(paymentService, "entityManager", org.mockito.Mockito.mock(jakarta.persistence.EntityManager.class));

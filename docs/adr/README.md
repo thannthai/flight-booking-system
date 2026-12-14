@@ -12,5 +12,6 @@ Các ADR ghi lại bối cảnh, quyết định, hệ quả và nơi đối chi
 | [0006](0006-redis-rate-limiting.md) | Redis fixed-window rate limiting that fails open | Accepted |
 | [0007](0007-frontend-proxy-forwards-visitor-address.md) | Proxy frontend chuyển địa chỉ khách qua shared secret | Superseded by 0008 |
 | [0008](0008-nginx-forwards-client-address.md) | nginx chuyển địa chỉ máy khách cho rate limit | Accepted |
+| [0009](0009-ticket-email-transactional-outbox.md) | Gửi vé điện tử qua transactional outbox at-least-once | Accepted |
 
 Khi thay thế một quyết định, thêm ADR mới và cập nhật trạng thái của ADR cũ.

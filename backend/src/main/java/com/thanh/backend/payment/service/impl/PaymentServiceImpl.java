@@ -9,6 +9,7 @@ import com.thanh.backend.booking.repository.TicketRepository;
 import com.thanh.backend.common.exception.AppException;
 import com.thanh.backend.common.exception.ErrorCode;
 import com.thanh.backend.flight.repository.FlightSeatRepository;
+import com.thanh.backend.notification.service.TicketEmailOutbox;
 import com.thanh.backend.payment.config.PayOSProperties;
 import com.thanh.backend.payment.dto.response.PaymentResponse;
 import com.thanh.backend.payment.dto.response.PaymentStatusResponse;
@@ -60,6 +61,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final PaymentMapper paymentMapper;
     private final ApplicationEventPublisher eventPublisher;
     private final TransactionTemplate transactionTemplate;
+    private final TicketEmailOutbox ticketEmailOutbox;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -442,6 +444,8 @@ public class PaymentServiceImpl implements PaymentService {
             ticket.setIssuedAt(paidAt);
             ticketRepository.save(ticket);
         }
+        ticketEmailOutbox.enqueue(booking.getId(), booking.getUser().getId(), booking.getContactEmail(),
+                booking.getPnr(), booking.getTotalAmount());
         return new PaymentSuccessEvent(this, payment.getId(), booking.getId());
     }
 
