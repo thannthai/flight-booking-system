@@ -1,0 +1,9 @@
+# Enables diagnostics only for the throwaway scale verification stack.
+services:
+  backend:
+    environment:
+      RATE_LIMIT_ENABLED: ${SCALE_TEST_RATE_LIMIT_ENABLED:-true}
+  nginx:
+    volumes:
+      - ./compose/scale/verification-log.conf:/etc/nginx/conf.d/01-compose-scale-verification.conf:ro
+      - ./compose/scale/verification-location.conf:/etc/nginx/scale-verification/location.conf:ro

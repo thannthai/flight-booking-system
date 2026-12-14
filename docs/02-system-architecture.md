@@ -220,6 +220,8 @@ Bản demo local dùng [docker-compose.full.yml](../docker-compose.full.yml). ng
 
 The [production environment validator](../backend/src/main/java/com/thanh/backend/common/config/ProductionEnvironmentValidator.java) checks required credentials and HTTPS settings before datasource initialization.
 
+Override [docker-compose.scale.yml](../docker-compose.scale.yml) chạy hai backend cùng dùng PostgreSQL, Redis và JWT secret. nginx 1.27.3 trở lên dùng DNS nội bộ Docker để cập nhật nhóm round-robin khi replica đổi IP. Override giữ nguyên đường dẫn, query và xử lý header từ cấu hình một instance. nginx chỉ chuyển POST sang peer khác nếu request chưa được gửi upstream. Header `X-Upstream-Addr` chỉ xuất hiện khi dùng override kiểm thử. [Chạy hai instance](../README.md#chạy-2-instance-backend)
+
 Build SPA bằng `pnpm build` rồi phục vụ `frontend/dist/` bằng nginx trên origin HTTPS công khai. nginx chuyển tiếp `/api/v1` sang Spring Boot và trả `index.html` khi truy cập trực tiếp `/payment/:result`. Dùng `no-cache` cho `index.html`, cache một năm với `immutable` cho asset có hash và gzip theo loại nội dung. Nếu chạy cả hai service trên cùng mạng Docker Compose, đặt upstream thành `http://backend:8080`. Để dùng Try demo, giữ profile `demo` hoặc `dev` và đặt `COOKIE_SECURE=true` trên backend phục vụ qua HTTPS. [Cấu hình mẫu](../frontend/nginx.conf)
 
 For a non-demo backend, activate `prod` or `production` and supply `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `CORS_ALLOWED_ORIGINS`, `PAYOS_RETURN_URL` and `PAYOS_CANCEL_URL`. Missing values stop startup. These profiles require Secure cookies and turn off SQL logging and the Swagger UI/OpenAPI endpoints by default; set `SWAGGER_ENABLED=true` only if public API documentation is intended.

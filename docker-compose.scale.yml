@@ -1,0 +1,9 @@
+name: skyway-scale
+
+services:
+  backend:
+    scale: 2
+  nginx:
+    volumes:
+      - ./compose/scale/40-upstream.sh:/docker-entrypoint.d/40-compose-scale.sh:ro
+      - ./compose/scale/upstream.conf:/etc/nginx/conf.d/00-compose-scale-upstream.conf:ro

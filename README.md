@@ -102,6 +102,30 @@ Dọn container và xóa dữ liệu demo trong volume PostgreSQL:
 docker compose -f docker-compose.full.yml down -v
 ```
 
+### Chạy 2 instance backend
+
+Từ thư mục gốc của repo:
+
+```sh
+sh scripts/compose-env.sh
+docker compose -f docker-compose.full.yml -f docker-compose.scale.yml up -d --build
+docker compose -f docker-compose.full.yml -f docker-compose.scale.yml ps
+```
+
+Stack dùng project riêng `skyway-scale` và phục vụ **http://localhost:3000** qua HTTP local, không có TLS. Dừng stack một instance trước nếu đang dùng cổng 3000. Hai backend giữ nguyên giới hạn CPU/RAM của từng instance và dùng chung PostgreSQL, Redis và JWT secret. Chỉ nginx publish cổng lên loopback.
+
+nginx chia request theo round-robin và cập nhật IP backend qua DNS nội bộ Docker. Khi peer chưa nhận POST do lỗi kết nối, nginx có thể thử peer còn lại. POST đã gửi upstream sẽ không được phát lại sang peer khác. [Cấu hình upstream](compose/scale/upstream.conf) · [Thiết lập retry](compose/scale/40-upstream.sh)
+
+Chỉ thêm [`docker-compose.scale-test.yml`](docker-compose.scale-test.yml) khi cần `X-Upstream-Addr` và log upstream. Để chạy kịch bản tranh ghế trên DB throwaway, dùng override này với `SCALE_TEST_RATE_LIMIT_ENABLED=false`. Các bước kiểm tra rate limit dùng mặc định `true`. Không nạp fixture `loadtest/seed/seed.sql` lên DB đang sử dụng, vì script xóa dữ liệu trước khi seed.
+
+Trong lần kiểm chứng local, 40 request chia đều 20/20. Refresh qua replica khác trả 200 và cookie cũ trả 401 khi dùng lại. Năm lần đăng nhập sai liên tiếp từ cùng nguồn làm lần thứ sáu trả 429, còn container thuộc nguồn khác có bộ đếm riêng. Năm vòng tranh ghế với 200 người dùng mỗi vòng đều có một lượt giữ thành công và 199 phản hồi 409. Scheduler hủy đúng một lần cả 300 booking quá hạn và nhả 300 ghế. Trong 106 GET khi dừng và thay một replica, không có HTTP 5xx và nginx nhận lại replica tại IP mới mà không cần restart.
+
+Dọn stack demo gồm cả volume dữ liệu:
+
+```sh
+docker compose -f docker-compose.full.yml -f docker-compose.scale.yml down -v
+```
+
 ### Chạy từng thành phần để phát triển
 
 ### Prerequisites
