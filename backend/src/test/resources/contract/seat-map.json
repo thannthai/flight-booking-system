@@ -1,0 +1,66 @@
+{
+  "success" : true,
+  "message" : "Flight seats retrieved successfully",
+  "data" : {
+    "flightId" : "<id>",
+    "flightNo" : "CG100",
+    "aircraft" : {
+      "id" : "<id>",
+      "airline" : {
+        "id" : "<id>",
+        "code" : "CG",
+        "name" : "Contract Air",
+        "logoUrl" : "http://logo/cg.png",
+        "freeBaggage" : true,
+        "extraBaggageFee" : 150000.0,
+        "createdAt" : "<masked>",
+        "updatedAt" : "<masked>"
+      },
+      "model" : "CG-320",
+      "totalSeats" : 6,
+      "businessSeats" : 2,
+      "economySeats" : 4,
+      "registrationNo" : "CG-REG-1",
+      "createdAt" : "<masked>",
+      "updatedAt" : "<masked>"
+    },
+    "seats" : [ {
+      "id" : "<id>",
+      "seatNo" : "1A",
+      "cabinClass" : "BUSINESS",
+      "price" : 2500000.0,
+      "status" : "AVAILABLE"
+    }, {
+      "id" : "<id>",
+      "seatNo" : "1B",
+      "cabinClass" : "BUSINESS",
+      "price" : 2500000.0,
+      "status" : "BOOKED"
+    }, {
+      "id" : "<id>",
+      "seatNo" : "2A",
+      "cabinClass" : "ECONOMY",
+      "price" : 1200000.0,
+      "status" : "AVAILABLE"
+    }, {
+      "id" : "<id>",
+      "seatNo" : "2B",
+      "cabinClass" : "ECONOMY",
+      "price" : 1200000.0,
+      "status" : "HELD"
+    }, {
+      "id" : "<id>",
+      "seatNo" : "2C",
+      "cabinClass" : "ECONOMY",
+      "price" : 1200000.0,
+      "status" : "AVAILABLE"
+    }, {
+      "id" : "<id>",
+      "seatNo" : "2D",
+      "cabinClass" : "ECONOMY",
+      "price" : 1200000.0,
+      "status" : "AVAILABLE"
+    } ]
+  },
+  "timestamp" : "<masked>"
+}

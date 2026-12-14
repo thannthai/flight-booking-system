@@ -17,6 +17,21 @@ public interface FlightRepository extends JpaRepository<Flight, Long> {
 
     Optional<Flight> findByFlightNo(String flightNo);
 
+    /**
+     * The flight with everything its public responses show (airline, aircraft and the aircraft's airline, origin and
+     * destination) in one statement, instead of one lazy load per association.
+     */
+    @Query("""
+            SELECT f FROM Flight f
+            JOIN FETCH f.airline
+            JOIN FETCH f.aircraft ac
+            JOIN FETCH ac.airline
+            JOIN FETCH f.origin
+            JOIN FETCH f.dest
+            WHERE f.id = :id
+            """)
+    Optional<Flight> findDetailedById(@Param("id") Long id);
+
     boolean existsByFlightNo(String flightNo);
 
     boolean existsByAircraftId(Long aircraftId);
@@ -35,7 +50,8 @@ public interface FlightRepository extends JpaRepository<Flight, Long> {
     @Query(value = """
             SELECT f FROM Flight f
             JOIN FETCH f.airline
-            JOIN FETCH f.aircraft
+            JOIN FETCH f.aircraft ac
+            JOIN FETCH ac.airline
             JOIN FETCH f.origin
             JOIN FETCH f.dest
             WHERE (:origin IS NULL OR FUNCTION('unaccent', LOWER(f.origin.iataCode)) = FUNCTION('unaccent', LOWER(cast(:origin as string))) OR FUNCTION('unaccent', LOWER(f.origin.city)) = FUNCTION('unaccent', LOWER(cast(:origin as string))))

@@ -17,6 +17,24 @@ public interface FlightSeatRepository extends JpaRepository<FlightSeat, Long> {
 
     List<FlightSeat> findByFlightId(Long flightId);
 
+    /** What the seat map shows for one seat. */
+    record SeatRow(Long id, String seatNo, com.thanh.backend.flight.enums.CabinClass cabinClass,
+                   java.math.BigDecimal price, SeatStatus status, OffsetDateTime heldUntil) {
+    }
+
+    /**
+     * Seat map rows without hydrating {@link FlightSeat} entities (no persistence-context tracking, no lazy
+     * flight/holder proxies for the ~180 seats of a flight). A constructor expression rather than an interface
+     * projection: Spring Data backs interface projections with a proxy per row, which costs CPU on a path read
+     * hundreds of times a second.
+     */
+    @Query("""
+            SELECT new com.thanh.backend.flight.repository.FlightSeatRepository$SeatRow(
+                   s.id, s.seatNo, s.cabinClass, s.price, s.status, s.heldUntil)
+            FROM FlightSeat s WHERE s.flight.id = :flightId ORDER BY s.id
+            """)
+    List<SeatRow> findSeatViewsByFlightId(@Param("flightId") Long flightId);
+
     /** Seats this user holds right now, other than the ones being (re)held by the current request. */
     @Query("""
             SELECT COUNT(s) FROM FlightSeat s

@@ -169,6 +169,6 @@ erDiagram
 - **Complete reservations:** transactions save or roll back the related booking graph and seat claims together.
 - **Safe allocation:** conditional seat updates, ownership/expiry checks and Redis lease validation work together.
 
-Indexes support route/date search, seat-status lookup, personal history and overdue-booking selection. Exact constraints and index definitions are in the [Flyway migrations](../backend/src/main/resources/db/migration/). Future schema changes should use a new migration rather than editing applied scripts.
+Indexes support route/date search, seat-status lookup, personal history and overdue-booking selection. V13 adds three more, chosen from `EXPLAIN (ANALYZE)` on 100 000 bookings: an expression index on `passenger_documents (identity_type, lower(btrim(identity_number)))` and one on `tickets (passenger_id)` for the duplicate-passenger check at booking creation (a sequential scan of 26.8 ms became 0.22 ms), and a partial index on `flight_seats (held_by_user) WHERE status = 'HELD'` for the per-user hold limit. Exact constraints and index definitions are in the [Flyway migrations](../backend/src/main/resources/db/migration/). Future schema changes should use a new migration rather than editing applied scripts.
 
 See [System Architecture](02-system-architecture.md) for PostgreSQL–Redis coordination and the [backend integration tests](../backend/src/test/java/com/thanh/backend/) for selected integrity scenarios.

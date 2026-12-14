@@ -104,7 +104,7 @@ public class FlightService {
      */
     @Transactional(readOnly = true)
     public FlightResponse getFlightById(Long id) {
-        Flight flight = flightRepository.findById(id)
+        Flight flight = flightRepository.findDetailedById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.FLIGHT_NOT_FOUND));
         return flightMapper.toResponse(flight);
     }
@@ -114,22 +114,22 @@ public class FlightService {
      */
     @Transactional(readOnly = true)
     public FlightSeatMapResponse getSeatsByFlightId(Long flightId) {
-        Flight flight = flightRepository.findById(flightId)
+        Flight flight = flightRepository.findDetailedById(flightId)
                 .orElseThrow(() -> new AppException(ErrorCode.FLIGHT_NOT_FOUND));
 
-        List<FlightSeat> seats = flightSeatRepository.findByFlightId(flightId);
+        List<FlightSeatRepository.SeatRow> seats = flightSeatRepository.findSeatViewsByFlightId(flightId);
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
 
         List<FlightSeatResponse> seatResponses = seats.stream().map(seat -> {
-            SeatStatus effectiveStatus = seat.getStatus();
-            if (seat.getStatus() == SeatStatus.HELD && seat.getHeldUntil() != null && seat.getHeldUntil().isBefore(now)) {
+            SeatStatus effectiveStatus = seat.status();
+            if (seat.status() == SeatStatus.HELD && seat.heldUntil() != null && seat.heldUntil().isBefore(now)) {
                 effectiveStatus = SeatStatus.AVAILABLE;
             }
             return FlightSeatResponse.builder()
-                    .id(seat.getId())
-                    .seatNo(seat.getSeatNo())
-                    .cabinClass(seat.getCabinClass())
-                    .price(seat.getPrice())
+                    .id(seat.id())
+                    .seatNo(seat.seatNo())
+                    .cabinClass(seat.cabinClass())
+                    .price(seat.price())
                     .status(effectiveStatus)
                     .build();
         }).toList();

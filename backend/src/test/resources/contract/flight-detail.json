@@ -1,0 +1,70 @@
+{
+  "success" : true,
+  "message" : "Flight retrieved successfully",
+  "data" : {
+    "id" : "<id>",
+    "flightNo" : "CG100",
+    "airline" : {
+      "id" : "<id>",
+      "code" : "CG",
+      "name" : "Contract Air",
+      "logoUrl" : "http://logo/cg.png",
+      "freeBaggage" : true,
+      "extraBaggageFee" : 150000.0,
+      "createdAt" : "<masked>",
+      "updatedAt" : "<masked>"
+    },
+    "aircraft" : {
+      "id" : "<id>",
+      "airline" : {
+        "id" : "<id>",
+        "code" : "CG",
+        "name" : "Contract Air",
+        "logoUrl" : "http://logo/cg.png",
+        "freeBaggage" : true,
+        "extraBaggageFee" : 150000.0,
+        "createdAt" : "<masked>",
+        "updatedAt" : "<masked>"
+      },
+      "model" : "CG-320",
+      "totalSeats" : 6,
+      "businessSeats" : 2,
+      "economySeats" : 4,
+      "registrationNo" : "CG-REG-1",
+      "createdAt" : "<masked>",
+      "updatedAt" : "<masked>"
+    },
+    "origin" : {
+      "id" : "<id>",
+      "iataCode" : "CGA",
+      "name" : "Contract Origin",
+      "city" : "Origin City",
+      "country" : "Vietnam",
+      "timezone" : "Asia/Ho_Chi_Minh",
+      "latitude" : 10.5,
+      "longitude" : 106.5,
+      "createdAt" : "<masked>",
+      "updatedAt" : "<masked>"
+    },
+    "dest" : {
+      "id" : "<id>",
+      "iataCode" : "CGB",
+      "name" : "Contract Dest",
+      "city" : "Dest City",
+      "country" : "Vietnam",
+      "timezone" : "Asia/Ho_Chi_Minh",
+      "latitude" : 21.0,
+      "longitude" : 105.5,
+      "createdAt" : "<masked>",
+      "updatedAt" : "<masked>"
+    },
+    "departureTime" : "<masked>",
+    "arrivalTime" : "<masked>",
+    "status" : "SCHEDULED",
+    "basePrice" : 1234000.0,
+    "source" : "MANUAL",
+    "createdAt" : "<masked>",
+    "updatedAt" : "<masked>"
+  },
+  "timestamp" : "<masked>"
+}

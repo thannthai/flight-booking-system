@@ -144,6 +144,40 @@ class MigrationUpgradeIT {
     }
 
     @Test
+    @Order(2)
+    void upgradeCreatesTheV13IndexesAndTheDuplicateCheckCanUseThem() {
+        flyway.migrate();
+
+        var indexes = db.queryForList("SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = current_schema() "
+                + "AND indexname IN ('idx_passenger_documents_identity','idx_tickets_passenger_id','idx_flight_seats_held_by_user')");
+        assertThat(indexes).extracting(row -> row.get("indexname")).containsExactlyInAnyOrder(
+                "idx_passenger_documents_identity", "idx_tickets_passenger_id", "idx_flight_seats_held_by_user");
+        String held = indexes.stream().filter(r -> r.get("indexname").equals("idx_flight_seats_held_by_user"))
+                .map(r -> r.get("indexdef").toString()).findFirst().orElseThrow();
+        assertThat(held).contains("held_by_user").containsIgnoringCase("WHERE").contains("HELD");
+
+        // The expression index must match the SQL Hibernate generates for TicketRepository.existsActiveBookingForPassenger
+        // (lower(trim(...)) is stored as lower(btrim(...))). With sequential scans disabled, the planner can only avoid
+        // the table scan if that index really matches.
+        String plan = db.execute((org.springframework.jdbc.core.ConnectionCallback<String>) connection -> {
+            try (var statement = connection.createStatement()) {
+                statement.execute("SET enable_seqscan = off");
+                var result = statement.executeQuery("""
+                        EXPLAIN select count(t.id) > 0 from tickets t join booking b on b.id = t.booking_id
+                        join booking_legs bl on bl.id = t.booking_leg_id
+                        join passenger_documents pd on pd.passenger_id = t.passenger_id
+                        where bl.flight_id = 1 and pd.identity_type = 'CITIZEN_ID'
+                          and lower(trim(pd.identity_number)) = lower(trim('X-1')) and b.status in ('PENDING', 'COMPLETED')
+                        """);
+                StringBuilder text = new StringBuilder();
+                while (result.next()) text.append(result.getString(1)).append('\n');
+                return text.toString();
+            }
+        });
+        assertThat(plan).contains("idx_passenger_documents_identity").contains("idx_tickets_passenger_id");
+    }
+
+    @Test
     @Order(3)
     void migrationsAreIdempotentOnceUpToDate() {
         flyway.migrate();
