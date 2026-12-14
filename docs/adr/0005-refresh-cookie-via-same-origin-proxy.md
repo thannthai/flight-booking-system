@@ -1,18 +1,21 @@
-# 0005. Refresh cookie through a same-origin proxy with single-use rotation
+# 0005. Refresh cookie qua proxy cùng origin và luân chuyển dùng một lần
 
-**Status:** Accepted
+**Status** Accepted
 
-## Context
-The frontend and backend are deployed separately. A refresh token that JavaScript can read is exposed to script injection, and a cross-site cookie needs permissive cookie and CORS settings. Refresh tokens should also be usable once, even when two requests present the same token at the same moment.
+## Bối cảnh
 
-## Decision
-The access token lives only in browser memory and is sent as a Bearer header. The refresh token is an `HttpOnly` cookie scoped to `/api/v1/auth`, `SameSite=Lax`, and `Secure` in production. The browser always calls same-origin `/api/v1`; a Next.js rewrite forwards it to the backend, so the cookie is first-party. Refresh consumes the token's Redis record with a single checked `DELETE`, and only the request that wins the delete receives new tokens. In the browser, a Web Lock serializes refresh, login and logout across tabs, and responses from an obsolete session are discarded.
+Frontend và backend được triển khai riêng. Trình duyệt cần khôi phục phiên bằng refresh cookie và backend cần xử lý đúng khi hai yêu cầu gửi cùng một token.
 
-## Consequences
-- Script cannot read the refresh token, and cross-site requests do not carry it.
-- A replayed refresh token is rejected, but reuse of an old token does not revoke the whole token family.
-- Without Web Locks support, tabs may race; the server still lets only one refresh succeed.
-- Cookie forwarding and the `Secure` flag depend on hosting configuration, which the repository tests do not prove; the deployed domain needs a manual check.
+## Quyết định
 
-## Evidence
-[`JwtService`](../../backend/src/main/java/com/thanh/backend/auth/service/JwtService.java) (`consumeRefreshToken`), [`CookieUtils`](../../backend/src/main/java/com/thanh/backend/common/utils/CookieUtils.java), [`next.config.mjs`](../../frontend/next.config.mjs), [`auth-session.ts`](../../frontend/lib/auth-session.ts); `RefreshRotationIT` (concurrent refresh with one token), `ProductionEnvironmentTest` (Secure cookie) and the frontend auth tests, including the two-tab Web Lock test.
+Access token chỉ nằm trong bộ nhớ của tab và được gửi qua Bearer header. Backend đặt refresh cookie với `HttpOnly`, `Path=/api/v1/auth`, `SameSite=Lax` và `Secure` ở production. Trình duyệt gọi `/api/v1` trên cùng origin. Vite dev proxy chuyển tiếp khi phát triển và nginx chuyển tiếp khi triển khai SPA. Cả hai giữ nguyên đường dẫn API và `Set-Cookie` của backend.
+
+Backend dùng một lệnh Redis `DELETE` có kiểm tra kết quả để thu hồi refresh token cũ. Yêu cầu xóa thành công nhận bộ token mới. Frontend dùng single-flight trong mỗi tab, Web Locks để tuần tự hóa refresh, login và logout giữa các tab, và epoch để loại response của phiên cũ.
+
+## Hệ quả
+
+Các tab vẫn có thể tranh cùng cookie trên trình duyệt thiếu Web Locks. Backend tiếp tục đảm bảo mỗi refresh token chỉ được dùng một lần. Cần kiểm tra login, reload, refresh và logout trên domain HTTPS đã triển khai để xác nhận thiết lập cookie của môi trường đó.
+
+## Đối chiếu
+
+[`vite.config.mjs`](../../frontend/vite.config.mjs), [`nginx.conf`](../../frontend/nginx.conf), [`auth-session.ts`](../../frontend/lib/auth-session.ts), [`CookieUtils`](../../backend/src/main/java/com/thanh/backend/common/utils/CookieUtils.java), [`JwtService`](../../backend/src/main/java/com/thanh/backend/auth/service/JwtService.java), `RefreshRotationIT`, `ProductionEnvironmentTest` và [test Web Locks giữa hai tab](../../frontend/e2e/auth-tabs.spec.ts).

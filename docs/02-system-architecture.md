@@ -4,9 +4,9 @@ This document covers component responsibilities, integration and design trade-of
 
 ## 1. Architecture overview
 
-Flight Booking System uses a **Spring Boot modular monolith** behind a Next.js customer frontend. Backend packages organize authentication, catalog, flight inventory, booking and payment responsibilities. They run within one Spring application and share a PostgreSQL database and transaction manager.
+Flight Booking System uses a **Spring Boot modular monolith** behind a Vite-built React SPA. Backend packages organize authentication, catalog, flight inventory, booking and payment responsibilities. They run within one Spring application and share a PostgreSQL database and transaction manager.
 
-Modules communicate through Java calls and shared repositories. Next.js and Spring Boot are deployed separately.
+Modules communicate through Java calls and shared repositories. nginx serves the SPA, and Spring Boot runs as a separate application.
 
 The main architectural goals are:
 
@@ -45,15 +45,15 @@ flowchart LR
 ```mermaid
 flowchart LR
     Browser["Customer / browser"]
-    Next["Next.js frontend<br/>App Router and API proxy"]
+    Frontend["nginx<br/>React SPA and API proxy"]
     Backend["Spring Boot backend (Java 21)<br/>REST APIs and business logic"]
     PG[(PostgreSQL)]
     Redis[(Redis)]
     PayOS["payOS"]
     OpenFreeMap["OpenFreeMap"]
 
-    Browser <-->|Pages and same-origin API requests| Next
-    Next <-->|REST /api/v1| Backend
+    Browser <-->|Pages and same-origin API requests| Frontend
+    Frontend <-->|REST /api/v1| Backend
     Backend <-->|Persistent business records| PG
     Backend <-->|Seat leases and auth state| Redis
     Backend -->|Create, query or cancel payment link| PayOS
@@ -63,7 +63,7 @@ flowchart LR
     PayOS -.->|Browser return or cancel navigation| Browser
 ```
 
-Next.js serves browser components and forwards API requests through a rewrite.
+nginx serves the compiled SPA and forwards same-origin API requests. During development, Vite serves both roles.
 
 Search, holds, booking creation and payment initialization use HTTP request/response. Webhooks confirm payment independently of the browser; scheduled jobs and listeners run inside Spring Boot.
 
@@ -172,7 +172,7 @@ Concurrency and recovery behavior are exercised by the [backend integration test
 
 The App Router supplies the main booking page and `/payment/[result]`. The main page composes search, passenger entry, seat selection and payment steps. Domain components own forms/interactions; shared checkout models/builders map data to API DTOs.
 
-The browser API facade delegates HTTP transport, session coordination and typed domain methods to separate helpers. Browser requests target same-origin `/api/v1`; the rewrite forwards them to server-only `BACKEND_API_URL`. The proxy does not calculate authoritative fares, decide ownership or confirm payment.
+The browser API facade delegates HTTP transport, session coordination and typed domain methods to separate helpers. Browser requests target same-origin `/api/v1`; Vite forwards them to the local upstream configured through server-only `BACKEND_API_URL`. nginx uses its configured upstream in production. The proxy does not calculate authoritative fares, decide ownership or confirm payment.
 
 MapLibre loads OpenFreeMap styles/tiles in the browser. The route is drawn locally from airport coordinates, with a static coordinate fallback. Map loading has bounded retries and online recovery.
 
@@ -186,7 +186,7 @@ Refresh verifies token type/expiry and atomically deletes its Redis registration
 
 The session coordinator shares refresh requests within a tab and discards responses from obsolete sessions. In supported browsers on HTTPS/localhost, a same-origin Web Lock serializes refresh, login and logout cookie mutations across tabs. Without Web Locks, per-tab coordination remains; cross-tab serialization is not guaranteed. Logout/account changes clear private drafts. Reload recovery uses tab-local storage; uncertain booking outcomes require reconciliation through history rather than automatic resubmission.
 
-**Sources:** [JWT rotation](../backend/src/main/java/com/thanh/backend/auth/service/JwtService.java), [route map](../frontend/components/maps/FlightRouteMap.tsx), [Next rewrite](../frontend/next.config.mjs), [API facade](../frontend/lib/api.ts), [session coordination](../frontend/lib/auth-session.ts), [security configuration](../backend/src/main/java/com/thanh/backend/auth/security/SecurityConfig.java), [cookie handling](../backend/src/main/java/com/thanh/backend/common/utils/CookieUtils.java).
+**Sources:** [JWT rotation](../backend/src/main/java/com/thanh/backend/auth/service/JwtService.java), [route map](../frontend/components/maps/FlightRouteMap.tsx), [Vite proxy](../frontend/vite.config.mjs), [nginx sample](../frontend/nginx.conf), [API facade](../frontend/lib/api.ts), [session coordination](../frontend/lib/auth-session.ts), [security configuration](../backend/src/main/java/com/thanh/backend/auth/security/SecurityConfig.java), [cookie handling](../backend/src/main/java/com/thanh/backend/common/utils/CookieUtils.java).
 
 ### 5.3 payOS and payment observation
 
@@ -218,26 +218,22 @@ These events and jobs run inside Spring Boot. In-process asynchronous execution 
 
 The [production environment validator](../backend/src/main/java/com/thanh/backend/common/config/ProductionEnvironmentValidator.java) checks required credentials and HTTPS settings before datasource initialization.
 
-For the portfolio on Render + Vercel, keep the backend's `demo`/`dev` Spring profile when using Try demo. Set `COOKIE_SECURE=true` on the HTTPS-hosted backend. Vercel's Production environment does not select the backend Spring profile.
+Build SPA bằng `pnpm build` rồi phục vụ `frontend/dist/` bằng nginx trên origin HTTPS công khai. nginx chuyển tiếp `/api/v1` sang Spring Boot và trả `index.html` khi truy cập trực tiếp `/payment/:result`. Dùng `no-cache` cho `index.html`, cache một năm với `immutable` cho asset có hash và gzip theo loại nội dung. Nếu chạy cả hai service trên cùng mạng Docker Compose, đặt upstream thành `http://backend:8080`. Để dùng Try demo, giữ profile `demo` hoặc `dev` và đặt `COOKIE_SECURE=true` trên backend phục vụ qua HTTPS. [Cấu hình mẫu](../frontend/nginx.conf)
 
 For a non-demo backend, activate `prod` or `production` and supply `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `CORS_ALLOWED_ORIGINS`, `PAYOS_RETURN_URL` and `PAYOS_CANCEL_URL`. Missing values stop startup. These profiles require Secure cookies and turn off SQL logging and the Swagger UI/OpenAPI endpoints by default; set `SWAGGER_ENABLED=true` only if public API documentation is intended.
 
-Rate limiting needs the real client address, and the `/api/v1` rewrite hides it: behind Vercel the backend sees only the proxy, so without extra setup every visitor shares one counter. Set the same random secret of 16+ characters as `RATE_LIMIT_PROXY_SECRET` on **both** the Vercel project (server-side variable) and the backend. The frontend `proxy.ts` then forwards the address Vercel reports in `X-Client-IP` with the secret in `X-Proxy-Secret`, and the backend uses that address only when the secret matches ([decision 0007](adr/0007-frontend-proxy-forwards-visitor-address.md)). `RATE_LIMIT_TRUSTED_PROXY_HOPS` is the fallback for a proxy that appends the client address to `X-Forwarded-For`, and `RATE_LIMIT_ENABLED=false` turns the limits off. See also [decision 0006](adr/0006-redis-rate-limiting.md).
+nginx giữ hostname trong `Host`, ghi đè `X-Forwarded-For` bằng `$remote_addr` và xóa `X-Client-IP` cùng `X-Proxy-Secret`. Khi nginx nhận trực tiếp kết nối máy khách, đặt `RATE_LIMIT_TRUSTED_PROXY_HOPS=1` và bỏ `RATE_LIMIT_PROXY_SECRET` ở backend. Giới hạn Spring Boot chỉ nhận kết nối từ nginx. Sau triển khai, kiểm tra rate limit từ hai mạng riêng. [ADR 0008](adr/0008-nginx-forwards-client-address.md)
 
-To verify after deploying: from one network, submit wrong passwords about eleven times until the site answers "Too many requests"; then, from a different network (for example a phone on mobile data), sign in normally. If that second client is refused as well, all clients still share one counter: check that both secrets are identical and redeploy both sides. A one-time warning in the backend log (`X-Forwarded-For is present but ... trusted-proxy-hops=0`) only concerns the fallback. Automated tests prove the logic and that the header reaches the rewrite destination locally; they do not prove the headers Vercel sets in production.
-
-CORS values must be exact HTTPS origins without paths or trailing slashes; payOS callback URLs must also use HTTPS. Set the frontend's server-only `BACKEND_API_URL=https://<backend-host>/api/v1` before building.
-
-After deployment, verify login, reload, refresh and logout on the HTTPS domain. Automated tests do not verify hosting TLS or proxy cookie forwarding.
+Use exact HTTPS CORS origins without paths or trailing slashes, and HTTPS payOS return and cancel URLs. After deploying, verify login, reload, refresh, logout and direct payment callback navigation on the public domain. The frontend tests exercise mocked payment and local proxying. Verify deployed TLS and backend cookie behavior on the deployed origin.
 
 ## 6. High-level booking workflow
 
-The sequence shows a successful new booking. The frontend participant groups browser UI and the Next.js rewrite for readability; every frontend-to-backend API request uses that proxy. Payment setup may reuse existing state, and polling can occur before or during webhook processing.
+The sequence shows a successful new booking. The frontend participant groups the React SPA and the same-origin proxy for readability; every frontend-to-backend API request uses that proxy. Payment setup may reuse existing state, and polling can occur before or during webhook processing.
 
 ```mermaid
 sequenceDiagram
     actor User as Customer
-    participant FE as Next.js frontend
+    participant FE as React frontend
     participant API as Spring Boot backend
     participant DB as PostgreSQL
     participant R as Redis
@@ -289,7 +285,7 @@ sequenceDiagram
 
 The critical handoff is from a pending reservation to backend-confirmed issuance. The initial booking already owns its allocated seats but does not yet have issued tickets. A valid webhook changes that state; polling exposes the committed result to the customer. Cancellation/expiry and refund-review branches are defined in the specification rather than expanded into this success-path diagram. [Critical Flows](05-critical-flows.md) details the hold, webhook and expiry sequences.
 
-**Sources:** [booking orchestration](../backend/src/main/java/com/thanh/backend/booking/service/BookingService.java), [payment orchestration](../backend/src/main/java/com/thanh/backend/payment/service/impl/PaymentServiceImpl.java), [frontend checkout composition](../frontend/app/page.tsx), [frontend payment recovery](../frontend/lib/payment.ts).
+**Sources:** [booking orchestration](../backend/src/main/java/com/thanh/backend/booking/service/BookingService.java), [payment orchestration](../backend/src/main/java/com/thanh/backend/payment/service/impl/PaymentServiceImpl.java), [frontend checkout composition](../frontend/src/routes/BookingApp.tsx), [frontend payment recovery](../frontend/lib/payment.ts).
 
 ## 7. Architecture decisions and trade-offs
 

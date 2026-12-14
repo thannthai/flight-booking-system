@@ -13,11 +13,11 @@
 | --- | --- |
 | `backend/src/main/java/com/thanh/backend/` | Java 21 / Spring Boot modular monolith: `auth`, `airport`, `airline`, `aircraft`, `flight`, `booking`, `payment`, `notification`, `common`. Controllers handle transport, services own business decisions, repositories handle persistence. Uses Spring Security/JPA, PostgreSQL, Redis and payOS. |
 | `backend/src/main/resources/` | `application.yaml` configuration, `db/migration/` Flyway scripts, demo-flight templates. |
-| `frontend/` | Next.js App Router, React, TypeScript and Tailwind. `app/` routes/composition; `components/` domain UI/controllers; `lib/` API/auth coordination, workflow models and helpers; `types/api.ts` API DTOs; `tests/` Node/jsdom; `e2e/` Playwright. |
-| `.github/workflows/` | Separate backend and frontend verification. Deployment packaging: `backend/Dockerfile`, `frontend/vercel.json`; local services: `docker-compose.yml`. |
+| `frontend/` | Vite, React Router, React, TypeScript and Tailwind. `src/` entry point and routes; `components/` domain UI/controllers; `lib/` API/auth coordination, workflow models and helpers; `types/api.ts` API DTOs; `tests/` Node/jsdom; `e2e/` Playwright. |
+| `.github/workflows/` | Separate backend and frontend verification. Deployment packaging: `backend/Dockerfile`, `frontend/nginx.conf`; local services: `docker-compose.yml`. |
 | `docs/` | Project specification, system architecture (C4 levels 1–3), database design, critical flows and `adr/` decision records. Verify contracts and business rules against controllers, DTOs, enums and migrations. |
 
-Use `backend/pom.xml` and `frontend/package.json` for actual versions. Read relevant installed Next.js docs in `frontend/node_modules/next/dist/docs/` before frontend changes. `frontend/AGENTS.md` is maintained by Next.js.
+Use `backend/pom.xml` and `frontend/package.json` for actual versions. See `frontend/AGENTS.md` for SPA and proxy conventions.
 
 ## Invariants to preserve
 
@@ -48,24 +48,22 @@ Frontend commands run from `frontend/`. Use Node 24 as in frontend CI, pnpm pinn
 ```sh
 pnpm install --frozen-lockfile
 pnpm test
-BACKEND_API_URL=https://backend.example.invalid/api/v1 pnpm exec next typegen --webpack
 pnpm typecheck
 pnpm lint
 pnpm audit --prod
-BACKEND_API_URL=https://backend.example.invalid/api/v1 pnpm build
+pnpm build
 pnpm test:e2e
 ```
 
-- The non-live HTTPS URL is for checks with no backend calls; configure a real local/test upstream for interactive use. Typegen loads production configuration and must precede standalone typecheck on a fresh checkout. Do not run typecheck while build regenerates `.next/types`.
-- Build intentionally uses Webpack. Browser smoke requires that build and an installed Chromium, or `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`. Current Playwright tests mock APIs; Node/jsdom tests are not browser E2E, and neither proves backend/provider integration.
+- Browser smoke uses the Vite build and requires Chromium or `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`. Playwright tests mock APIs. The proxy regression uses an isolated loopback upstream.
 - Run relevant regression/negative/authorization tests, then broader checks as warranted. Never weaken assertions or disable checks to obtain PASS. Report exact commands, counts, warnings, blockers and NOT RUN/NOT VERIFIED items.
 
 ## Configuration, migrations and handoff
 
 - Add versioned Flyway migrations in `backend/src/main/resources/db/migration/`; do not edit applied migrations or reset schema history to bypass failures. Preserve constraints/data compatibility and JPA `ddl-auto=validate`. `MigrationUpgradeIT` upgrades a database seeded at V10 to the latest schema; when adding a migration, extend it to cover the new constraints and any data backfill.
-- Rate limits (`app.rate-limit`) key on the client address. Behind Vercel set the same `RATE_LIMIT_PROXY_SECRET` (16+ characters) on the Vercel project and the backend so `frontend/proxy.ts` can forward each visitor's address; otherwise all customers share one counter. Verify on the deployed domain with two networks.
-- Backend environment keys come from `application.yaml`; do not assume `.env` is loaded automatically. Frontend template: `frontend/environment.example` → ignored `.env.local`. Browser calls `/api/v1`; server-only `BACKEND_API_URL` ends in `/api/v1` and requires HTTPS in production. Check cookie/CORS/callback configuration before deployment; repository config does not prove hosting settings.
-- Never commit/log credentials, tokens, private keys, real payment details or sensitive passenger data. Keep `.env*`, `backend/target/`, `node_modules/`, `.next/`, `next-env.d.ts`, `*.tsbuildinfo` and browser artifacts ignored. Generate Next types rather than editing generated declarations.
+- Rate limit (`app.rate-limit`) dùng địa chỉ máy khách. Khi nginx là proxy duy nhất, backend tin cậy một hop và chỉ nhận kết nối từ nginx. Kiểm tra trên domain đã triển khai từ hai mạng. [ADR 0008](docs/adr/0008-nginx-forwards-client-address.md)
+- Backend environment keys come from `application.yaml`; do not assume `.env` is loaded automatically. Frontend template: `frontend/environment.example` → ignored `.env.local`. Browser calls `/api/v1`; Vite reads server-only `BACKEND_API_URL` ending in `/api/v1` for local development. nginx chuyển tiếp ở production, đặt `no-cache` cho `index.html` và cache dài cho asset có hash. Check cookie/CORS/callback configuration before deployment; repository config does not prove hosting settings.
+- Never commit/log credentials, tokens, private keys, real payment details or sensitive passenger data. Keep `.env*`, `backend/target/`, `node_modules/`, `frontend/dist/`, `*.tsbuildinfo` and browser artifacts ignored.
 - For multi-session work, leave a concise local handoff with verified milestones, open issues and commands; keep transient progress/test counts out of this guide. Ask before destructive operations or production-data changes; commit/push/deploy only when requested.
 
 ## UI rules (frontend/)

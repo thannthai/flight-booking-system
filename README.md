@@ -2,14 +2,14 @@
 
 ![Java 21](https://img.shields.io/badge/Java-21-334155?style=flat-square&logo=openjdk&logoColor=white)
 ![Spring Boot 3.5](https://img.shields.io/badge/Spring_Boot-3.5-334155?style=flat-square&logo=springboot&logoColor=white)
-![Next.js 16](https://img.shields.io/badge/Next.js-16-334155?style=flat-square&logo=nextdotjs&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-8-334155?style=flat-square&logo=vite&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-334155?style=flat-square&logo=postgresql&logoColor=white)
 ![Redis 7](https://img.shields.io/badge/Redis-7-334155?style=flat-square&logo=redis&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-334155?style=flat-square&logo=typescript&logoColor=white)
 
 **[Live Demo ↗](https://skywaybooking.vercel.app/)** · [Technical Highlights](#technical-highlights) · [Run Locally](#run-locally) · [Documentation](#documentation)
 
-A full-stack flight booking application for searching flights, selecting seats, managing passengers and completing checkout through payOS. Built with a Spring Boot backend and Next.js frontend, it focuses on consistent reservations under concurrent requests and asynchronous payment confirmation.
+A full-stack flight booking application for searching flights, selecting seats, managing passengers and completing checkout through payOS. Built with a Spring Boot backend and Vite + React frontend, it focuses on consistent reservations under concurrent requests and asynchronous payment confirmation.
 
 **Try demo** uses one shared account with simulated payment and no money transfer. Ordinary registered accounts use live payOS checkout. See [Run and try the demo](docs/04-demo-experience.md) for setup and the visitor flow.
 
@@ -48,7 +48,7 @@ Email and in-app notifications are not implemented; confirmation is shown in the
 | Area | Technologies and purpose |
 | --- | --- |
 | Backend | Java 21, Spring Boot 3.5, Spring Security, Spring Data JPA and Bean Validation. |
-| Frontend | Next.js 16 App Router, React 19, TypeScript and Tailwind CSS. |
+| Frontend | Vite 8, React 19, React Router 7, TypeScript and Tailwind CSS. |
 | Persistence | PostgreSQL with Flyway migrations for durable business records and schema evolution. |
 | Temporary state | Redis 7 for seat leases and authentication-related state. |
 | Payments | payOS SDK, QR checkout and verified webhooks; marked demo accounts use simulated checkout. |
@@ -61,7 +61,7 @@ Email and in-app notifications are not implemented; confirmation is shown in the
 ```mermaid
 flowchart LR
     Browser["Browser"]
-    Frontend["Next.js frontend<br/>UI and API proxy"]
+    Frontend["React SPA<br/>Vite dev server or nginx"]
     Backend["Spring Boot<br/>Modular monolith"]
     DB[(PostgreSQL)]
     Redis[(Redis)]
@@ -77,7 +77,7 @@ flowchart LR
     PayOS -->|Webhook verified by backend| Backend
 ```
 
-The backend modules share one application and database. Browser API calls use a same-origin Next.js rewrite; booking, pricing and authorization decisions remain in Spring Boot. The frontend polls persisted payment status, so a browser redirect alone never confirms payment.
+The backend modules share one application and database. The browser calls same-origin `/api/v1` through Vite in development or nginx in production. Spring Boot owns booking, pricing and authorization. The frontend polls persisted payment status, so a browser redirect alone never confirms payment.
 
 ## Run Locally
 
@@ -127,17 +127,24 @@ test -f .env.local || cp environment.example .env.local
 pnpm dev
 ```
 
-Open **http://localhost:3000**. API requests are forwarded to the local backend.
+Open **http://localhost:3000**. Vite reads the server-only `BACKEND_API_URL` from the environment or `frontend/.env.local`, with `http://localhost:8080/api/v1` as the default. The browser uses `/api/v1` on the frontend origin, including for the refresh cookie.
 
 A fresh database includes airports but no flight schedules. Add inventory through
 admin APIs or configure the [optional demo generator](docs/02-system-architecture.md#54-events-listeners-and-jobs) before searching.
 
 ## Deployment configuration
 
-Use HTTPS and set the frontend's server-only
-`BACKEND_API_URL=https://<backend-host>/api/v1` before building.
-See [deployment settings](docs/02-system-architecture.md#55-deployment-configuration-boundary)
-for backend profiles, required environment variables and cookie configuration.
+Chạy `pnpm build` trong `frontend/` rồi phục vụ nội dung `dist/` bằng nginx. Đặt [cấu hình mẫu](frontend/nginx.conf) trong khối `http`, trỏ `root` đến thư mục đã chép file và đặt `proxy_pass` đến địa chỉ nội bộ của backend. Khi nginx và service `backend` chạy cùng mạng Docker Compose, dùng `proxy_pass http://backend:8080;`. Giữ nguyên đường dẫn `/api/v1` bằng cách để URL upstream không có hậu tố URI.
+
+Mẫu lắng nghe cổng 3000 và phục vụ `index.html` cho các URL như `/payment/success` và `/payment/cancel`. nginx bật gzip cho HTML, văn bản, JavaScript, CSS và JSON. File có hash trong `/assets/` được cache một năm với `immutable`. `index.html` dùng `no-cache` để trình duyệt kiểm tra lại khi triển khai bản mới.
+
+Ở production, cấu hình hostname công khai, TLS, CORS và payOS return/cancel URLs tương ứng trên HTTPS. Đặt `COOKIE_SECURE=true`. Khi nginx trực tiếp nhận kết nối từ máy khách và là proxy duy nhất, đặt `RATE_LIMIT_TRUSTED_PROXY_HOPS=1`, bỏ `RATE_LIMIT_PROXY_SECRET` và chỉ cho nginx kết nối đến backend. Nếu có proxy khác trước nginx, cấu hình địa chỉ máy khách theo topology thực tế. [Hướng dẫn triển khai](docs/02-system-architecture.md#55-deployment-configuration-boundary) · [ADR 0008](docs/adr/0008-nginx-forwards-client-address.md)
+
+Kiểm tra cú pháp mẫu từ `frontend/`:
+
+```sh
+docker run --rm -v "$PWD/nginx.conf:/etc/nginx/conf.d/default.conf:ro" nginx:1.27-alpine nginx -t
+```
 
 ## API Documentation
 
