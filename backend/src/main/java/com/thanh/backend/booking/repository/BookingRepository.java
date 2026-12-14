@@ -40,6 +40,33 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Query("SELECT b FROM Booking b WHERE b.id = :id")
     Optional<Booking> findByIdForUpdate(@Param("id") Long id);
 
-    @Query("SELECT b.id FROM Booking b WHERE b.status = 'PENDING' AND b.paymentDeadline <= :cutoffTime ORDER BY b.paymentDeadline ASC")
-    List<Long> findExpiredPendingBookingIds(@Param("cutoffTime") OffsetDateTime cutoffTime, Pageable pageable);
+    /**
+     * Applies a PostgreSQL {@code lock_timeout} to the current transaction only. The {@code lock.timeout} hint on
+     * {@link #findByIdForUpdate} is ignored by Hibernate's PostgreSQL dialect (it only honours NOWAIT and SKIP LOCKED),
+     * so without this a row lock held elsewhere is waited for indefinitely.
+     */
+    @Query(value = "SELECT set_config('lock_timeout', :timeout, true)", nativeQuery = true)
+    String setLocalLockTimeout(@Param("timeout") String timeout);
+
+    /** One expired, still-pending booking: its id and the deadline it is ordered by. */
+    interface ExpiredBookingKey {
+        Long getId();
+
+        OffsetDateTime getPaymentDeadline();
+    }
+
+    /**
+     * Expired PENDING bookings after the given position, ordered by {@code (payment_deadline, id)}. Paging by
+     * position instead of "first N" means a booking that keeps failing cannot hide the ones behind it.
+     */
+    @Query("""
+            SELECT b.id AS id, b.paymentDeadline AS paymentDeadline FROM Booking b
+            WHERE b.status = 'PENDING' AND b.paymentDeadline <= :cutoffTime
+              AND (b.paymentDeadline > :afterDeadline OR (b.paymentDeadline = :afterDeadline AND b.id > :afterId))
+            ORDER BY b.paymentDeadline ASC, b.id ASC
+            """)
+    List<ExpiredBookingKey> findExpiredPendingBookingKeys(@Param("cutoffTime") OffsetDateTime cutoffTime,
+                                                          @Param("afterDeadline") OffsetDateTime afterDeadline,
+                                                          @Param("afterId") Long afterId,
+                                                          Pageable pageable);
 }

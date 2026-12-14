@@ -13,6 +13,7 @@ import com.thanh.backend.payment.repository.PaymentRepository;
 import com.thanh.backend.payment.service.PayOSGatewayService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -35,35 +36,66 @@ public class BookingPaymentCleanupScheduler {
     private final PayOSGatewayService payOSGatewayService;
     private final TransactionTemplate transactionTemplate;
 
+    // Defaults double as the values unit tests see; Spring overrides them from application.yaml.
+    @Value("${app.booking.expiry.batch-size:100}")
+    private int batchSize = 100;
+    @Value("${app.booking.expiry.max-per-run:500}")
+    private int maxPerRun = 500;
+    // Kept well under the 60 s cron period: the default scheduler has one thread, so a longer run would delay the
+    // next tick and every other @Scheduled job.
+    @Value("${app.booking.expiry.time-budget-seconds:45}")
+    private int timeBudgetSeconds = 45;
+
     /**
      * Chạy mỗi 60 giây để quét các Booking PENDING đã quá hạn thanh toán + 90 giây grace period.
+     * Mỗi lượt xử lý nhiều batch cho tới khi hết booking quá hạn, đạt {@code max-per-run} hoặc hết ngân sách thời
+     * gian (trước đây chỉ đúng 50 booking mỗi phút). Mỗi booking vẫn có transaction riêng.
      */
     @Scheduled(cron = "0 * * * * *")
     public void cleanupExpiredBookings() {
         OffsetDateTime cutoffTime = OffsetDateTime.now(ZoneOffset.UTC).minusSeconds(90);
+        long deadlineNanos = System.nanoTime() + timeBudgetSeconds * 1_000_000_000L;
+        // Position of the last booking looked at. Paging forward from it (instead of re-reading "the first N")
+        // means a booking that fails every time cannot starve the ones behind it, and the loop cannot spin on it.
+        OffsetDateTime afterDeadline = OffsetDateTime.of(1970, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC);
+        long afterId = 0;
+        int attempted = 0;
+        int failed = 0;
 
-        List<Long> expiredBookingIds = bookingRepository.findExpiredPendingBookingIds(
-                cutoffTime,
-                PageRequest.of(0, 50)
-        );
-
-        if (expiredBookingIds.isEmpty()) {
-            return;
-        }
-
-        log.info("Found {} expired booking(s) to cleanup (cutoff: {})", expiredBookingIds.size(), cutoffTime);
-
-        for (Long bookingId : expiredBookingIds) {
-            try {
-                expireSingleBooking(bookingId, cutoffTime);
-            } catch (Exception e) {
-                log.error("Failed to expire booking id: {}, error: {}", bookingId, e.getMessage(), e);
+        pages:
+        while (attempted < maxPerRun) {
+            List<BookingRepository.ExpiredBookingKey> page = bookingRepository.findExpiredPendingBookingKeys(
+                    cutoffTime, afterDeadline, afterId, PageRequest.of(0, Math.min(batchSize, maxPerRun - attempted)));
+            if (page.isEmpty()) {
+                break;
             }
+            for (BookingRepository.ExpiredBookingKey key : page) {
+                // Checked per booking, not per page: a page of bookings that each wait out a 3 s lock timeout
+                // would otherwise overrun the budget by minutes. Anything left is picked up on the next tick.
+                if (attempted > 0 && System.nanoTime() >= deadlineNanos) {
+                    log.warn("Expiry run stopped at its {} s time budget after {} booking(s)", timeBudgetSeconds, attempted);
+                    break pages;
+                }
+                afterDeadline = key.getPaymentDeadline();
+                afterId = key.getId();
+                attempted++;
+                try {
+                    expireSingleBooking(key.getId(), cutoffTime);
+                } catch (Exception e) {
+                    failed++;
+                    log.error("Failed to expire booking id: {}, error: {}", key.getId(), e.getMessage(), e);
+                }
+            }
+        }
+        if (attempted > 0) {
+            log.info("Expiry run processed {} expired booking(s), {} failed (cutoff: {})", attempted, failed, cutoffTime);
         }
     }
 
     private void expireSingleBooking(Long bookingId, OffsetDateTime cutoffTime) {
         Long orderCodeToCancel = transactionTemplate.execute(status -> {
+            // A row lock held elsewhere must cost this booking one short wait, not stall the only scheduler thread.
+            bookingRepository.setLocalLockTimeout("3s");
             // Lock theo thứ tự toàn cục: Booking -> Payment
             Optional<Booking> bookingOpt = bookingRepository.findByIdForUpdate(bookingId);
             if (bookingOpt.isEmpty()) {

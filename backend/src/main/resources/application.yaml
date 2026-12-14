@@ -82,9 +82,20 @@ app:
     allowed-jdbc-url: ${DEMO_PAYMENT_ALLOWED_JDBC_URL:}
     accounts-enabled: ${DEMO_ACCOUNTS_ENABLED:false}
     account-password: ${DEMO_ACCOUNT_PASSWORD:}
+  auth:
+    # JwtFilter caches the user row it loads per authenticated request for this long (0 disables the cache).
+    # No endpoint changes a user's role or deletes a user; a future one must evict (AuthenticatedUserCache).
+    user-cache-ttl-seconds: ${AUTH_USER_CACHE_TTL_SECONDS:30}
+    user-cache-max-size: 10000
   booking:
     hold-ttl-seconds: 900
     max-held-seats-per-user: 20
+    expiry:
+      # Payment-expiry scheduler (runs every minute): batches until nothing is left, this many per run at most, or
+      # until the time budget is used. Each cancelled PayOS payment link is an async provider call, hence the cap.
+      batch-size: ${BOOKING_EXPIRY_BATCH_SIZE:100}
+      max-per-run: ${BOOKING_EXPIRY_MAX_PER_RUN:500}
+      time-budget-seconds: ${BOOKING_EXPIRY_TIME_BUDGET_SECONDS:45}
   rate-limit:
     enabled: ${RATE_LIMIT_ENABLED:true}
     # Trusted reverse proxies in front of the backend (0 = use the socket address). Behind a proxy this MUST
