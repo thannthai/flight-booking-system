@@ -46,6 +46,12 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
+        <!-- In-process, bounded, expiring cache (version from the Spring Boot BOM). Used for the short-lived
+             authenticated-user lookup in JwtFilter. -->
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
         <!-- Prometheus text format for load-test measurement. The endpoint is not exposed unless
              management.endpoints.web.exposure.include lists it (see loadtest/). -->
         <dependency>

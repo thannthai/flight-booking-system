@@ -47,7 +47,7 @@ class ActuatorSecurityTest {
             RedisAutoConfiguration.class,
             RedisRepositoriesAutoConfiguration.class
     })
-    @Import({SecurityConfig.class, JwtFilter.class, JwtAuthenticationEntryPoint.class,
+    @Import({SecurityConfig.class, JwtFilter.class, AuthenticatedUserCache.class, JwtAuthenticationEntryPoint.class,
             JwtAccessDeniedHandler.class, ProbeController.class})
     static class TestApplication {
     }

@@ -28,4 +28,14 @@ public abstract class BaseEntity {
 
 	@LastModifiedDate
 	private OffsetDateTime updatedAt;
+
+	/**
+	 * Restores the identity and audit columns on a detached copy built from cached state (see
+	 * {@code AuthenticatedUserCache}). Never call this on an entity that is, or will become, managed.
+	 */
+	protected final void restoreIdentity(Long id, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+		this.id = id;
+		this.createdAt = createdAt;
+		this.updatedAt = updatedAt;
+	}
 }

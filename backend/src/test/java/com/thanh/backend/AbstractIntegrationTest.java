@@ -28,6 +28,11 @@ import org.testcontainers.utility.DockerImageName;
 @ActiveProfiles("test")
 public abstract class AbstractIntegrationTest {
 
+    // The authenticated-user cache outlives the per-test TRUNCATE below; without this a later test that reuses an
+    // email would be handed the id of a user that no longer exists.
+    @Autowired(required = false)
+    protected com.thanh.backend.auth.security.AuthenticatedUserCache authenticatedUserCache;
+
     @Autowired(required = false)
     @Qualifier("seatHoldCleanupExecutor")
     protected ThreadPoolTaskExecutor seatHoldCleanupExecutor;
@@ -60,6 +65,7 @@ public abstract class AbstractIntegrationTest {
 
     @AfterEach
     void cleanUpDatabaseAndRedis() {
+        if (authenticatedUserCache != null) authenticatedUserCache.evictAll();
         drainSeatHoldCleanup();
         // Clean up Redis
         if (redisConnectionFactory != null && redisConnectionFactory.getConnection() != null) {

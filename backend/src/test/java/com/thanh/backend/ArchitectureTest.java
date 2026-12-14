@@ -78,6 +78,16 @@ class ArchitectureTest {
     }
 
     @Test
+    void onlyTheJwtFilterReadsTheAuthenticatedUserCache() {
+        // Login and every other path must see the database, never a cached copy of a user (password hash, role).
+        noClasses().that().doNotHaveFullyQualifiedName("com.thanh.backend.auth.security.JwtFilter")
+                .and().doNotHaveFullyQualifiedName("com.thanh.backend.auth.security.AuthenticatedUserCache")
+                .should().dependOnClassesThat().haveFullyQualifiedName("com.thanh.backend.auth.security.AuthenticatedUserCache")
+                .because("the cache is only for the per-request lookup after the token has been validated")
+                .check(classes);
+    }
+
+    @Test
     void controllersDoNotAccessRepositoriesDirectly() {
         noClasses().that().resideInAPackage("..controller..")
                 .should().dependOnClassesThat().resideInAPackage("..repository..")

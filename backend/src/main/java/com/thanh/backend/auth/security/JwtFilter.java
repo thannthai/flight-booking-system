@@ -34,7 +34,7 @@ import org.springframework.util.AntPathMatcher;
 public class JwtFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
-    private final CustomUserDetailsService userDetailsService;
+    private final AuthenticatedUserCache authenticatedUsers;
     private final JwtAuthenticationEntryPoint authenticationEntryPoint;
     private final ObjectMapper objectMapper;
     private final MeterRegistry meters;
@@ -94,7 +94,7 @@ public class JwtFilter extends OncePerRequestFilter {
 
         if (SecurityContextHolder.getContext().getAuthentication() == null) {
             String email = claims.getSubject();
-            UserDetails userDetails = userDetailsService.loadUserByUsername(email);
+            UserDetails userDetails = authenticatedUsers.load(email);
 
             UsernamePasswordAuthenticationToken authToken =
                     new UsernamePasswordAuthenticationToken(
