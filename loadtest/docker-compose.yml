@@ -15,7 +15,8 @@ services:
       POSTGRES_DB: flight_booking
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: loadtest
-    command: ["postgres", "-c", "max_connections=100", "-c", "shared_buffers=256MB"]
+    command: ["postgres", "-c", "max_connections=100", "-c", "shared_buffers=256MB",
+               "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=all"]
     volumes:
       - lt_pg:/var/lib/postgresql/data
     healthcheck:
@@ -67,6 +68,7 @@ services:
       MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,prometheus
       # Env-var names cannot carry the hyphen of "percentiles-histogram", so this one goes in as JSON.
       SPRING_APPLICATION_JSON: '{"management":{"metrics":{"distribution":{"percentiles-histogram":{"http.server.requests":true,"hikaricp.connections.acquire":true,"lettuce.command.completion":true}}}}}'
+      AUTH_USER_CACHE_TTL_SECONDS: ${AUTH_USER_CACHE_TTL_SECONDS:-30}   # 0 turns the JwtFilter user cache off
       SERVER_TOMCAT_MBEANREGISTRY_ENABLED: "true"        # exposes tomcat_threads_* metrics
       # Knobs held at today's defaults so a later tuning run changes exactly one thing.
       SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LT_HIKARI_MAX:-10}

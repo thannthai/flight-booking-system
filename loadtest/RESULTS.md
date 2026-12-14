@@ -202,3 +202,114 @@ New `errorCode` values `SERVICE_UNAVAILABLE`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`,
 - Not tested: Redis answering slowly but alive (a `SET NX` that lands while its reply times out could leave an orphan
   lease, which blocks an available seat until the key expires; `lt.sh invariants` now checks for orphans), and Redis
   replying `LOADING` after a restart with a large dataset.
+
+---
+
+# Phase 2, items 4-6: expiry scheduler, user lookup cache, read path and indexes
+
+Every "before" number comes from the Phase 2 items 1-3 commit (`9a75eab`) kept as a tagged image
+(`flightlt-backend:base-9a75eab`) and re-run in alternation with the new build on the same data and machine state
+(ABAB), because run-to-run variance on this laptop is large. Latency runs use `pg_stat_statements.track = none`;
+leaving it on (`track = all`) cost a large share of the capacity and made the old build look far worse than it is (it achieved 406-811 of a 1000/s target with tracking on, and 981-997 with it off).
+
+## What changed
+
+- **Item 4, expiry scheduler:** one run now works through the expired bookings in keyset-paged batches (`batch-size` 100)
+  until none are left, `max-per-run` (500) is reached, or the 45 s time budget is used; each booking still has its own
+  transaction (Booking then Payment lock order, payOS cancel after commit). Paging by position `(payment_deadline, id)`
+  instead of "the first N" means a booking that keeps failing cannot starve the ones behind it. The time budget is checked
+  per booking. `app.booking.expiry.*` / `BOOKING_EXPIRY_*` settings; cron cadence and the 90 s grace period are unchanged.
+  The scheduler also sets a real PostgreSQL `lock_timeout` of 3 s per booking transaction (see "Findings").
+- **Item 5, user lookup cache:** `JwtFilter` takes the user row from `AuthenticatedUserCache` (Caffeine, 30 s TTL,
+  10 000 entries, hit/miss metrics `cache.gets{cache="auth.user"}`). The token, including the Redis logout blacklist, is
+  validated first on every request; only the user lookup is cached. It is used by `JwtFilter` only (an ArchUnit test
+  enforces it), so login never sees cached data. Each request gets its own detached `User` built from an immutable
+  snapshot, without the password hash, on a miss as well as a hit. `AUTH_USER_CACHE_TTL_SECONDS=0` turns it off.
+  No endpoint changes a user's role or deletes a user today; one that does must call `evict`.
+- **Item 6a, indexes (V13):** an expression index on `passenger_documents (identity_type, lower(btrim(identity_number)))`,
+  one on `tickets (passenger_id)`, and a partial index on `flight_seats (held_by_user) WHERE status = 'HELD'`. The
+  duplicate-passenger check in `createBooking` was a sequential scan of `passenger_documents` (V5 had dropped the
+  unique index on `identity_number`, and it could not have served `LOWER(TRIM(...))` anyway).
+- **Item 6b, read path:** flight detail and seat map load flight, airline, aircraft (with its airline) and airports in one
+  fetch-joined statement; seat map rows are read as a small DTO through a JPQL constructor expression instead of ~180
+  `FlightSeat` entities; search also fetches the aircraft's airline.
+  No response body changed: `FlightReadContractIT` compares the full JSON of search (by code, by city and date), flight
+  detail and seat map with golden files, with ids and timestamps masked.
+
+## Results
+
+**Scheduler drain** (600 unpaid bookings past the grace period, `scripts/scheduler-drain.sh`): **680 s before, 93 s after**
+(500 on the first run, the remaining 100 on the next cron tick). Before, it freed exactly 50 per minute.
+
+**Duplicate-passenger check and hold count** (`EXPLAIN (ANALYZE, BUFFERS)`, 100 000 bookings, `loadtest/seed/explain-*.sql`):
+
+| Statement | Before | After V13 |
+| --- | --- | --- |
+| duplicate passenger check at booking creation | Seq Scan of `passenger_documents`, 26.8 ms | index scan, **0.22 ms** |
+| live holds of one user (hold limit) | reads all live holds, 4.5 ms | bitmap scan on `held_by_user`, **0.20 ms** |
+
+In the mixed run (`pg_stat_statements` on, same load) the duplicate check was the single largest PostgreSQL cost: 79-82 s
+of execution time at 4.2-6.2 ms per call before, about 10 s at 0.48 ms per call after.
+
+**SQL statements per read** (`FlightReadQueryCountIT`, Hibernate statistics): seat map **4 -> 2**, flight detail **5 -> 1**,
+search unchanged at 2 in the test data (it also stops loading each aircraft's airline lazily).
+
+**Public read path only** (`reads.js`: seat map 45 %, search 40 %, flight detail 15 %; two rounds each, alternating):
+
+| Build | 1500/s | 2500/s | 3500/s | 4500/s |
+| --- | --- | --- | --- | --- |
+| before | 1500, p95 4.5-12.9 ms | 1900, p95 1.0-1.1 s | 1860-1900, p95 1.1 s | 1880-1960, p95 1.0-1.1 s |
+| after, DTO seat rows (shipped) | 1490-1499, p95 5.9-6.0 ms | **2496-2498, p95 23-46 ms** | 2463-2623, p95 0.8-0.9 s | 2577-2613, p95 0.8 s |
+| after, Spring Data interface projection (rejected) | 1351-1387, p95 1.4-1.5 s | 1336-1375, p95 1.5 s | 1330-1391, p95 1.5 s | 1364-1433, p95 1.4-1.5 s |
+
+The read path saturated at about 1 900 requests/s before and about 2 550 after (+35 %), with the backend at two cores in
+all three. The first version of item 6b used an interface projection for the seat rows and was **slower than before**
+(about 1 350 requests/s): Spring Data backs interface projections with a proxy per row. The constructor-expression DTO
+removed that cost. This regression was invisible to the SQL statement counts and to PostgreSQL time; only the alternating
+load comparison showed it.
+
+**Mixed load** (about 90 % reads, 10 % hold/book/cancel; `pg_stat_statements` off; two rounds each, alternating):
+
+| Target iterations/s | Before: achieved, p95 | After: achieved, p95 |
+| --- | --- | --- |
+| 1000 | 984-989, 39-106 ms | 996, 32 ms (one outlier: 634 achieved, 2.1 s, first plateau of a run) |
+| 1200 | 1198-1200, 36-63 ms | 1196-1198, 6.5-275 ms |
+| 1400 | 1347-1395, 294-693 ms | **1387-1400, 40-245 ms** |
+| 1600 | 1156-1206, 0.95-1.0 s | **1542-1582, 0.48-0.69 s** |
+
+The knee moves from about 1 400 to about 1 600 iterations/s (+10-15 %). PostgreSQL and the backend were both at about two
+cores at the knee before; the largest PostgreSQL cost is gone, but the backend is still CPU bound, which is why the
+gain is smaller than the statement-level numbers suggest.
+
+**Authenticated reads** (`auth-read.js`, `GET /bookings/my` with a valid token; this path runs the JWT filter, the Redis
+blacklist check and the user lookup; cache on versus `AUTH_USER_CACHE_TTL_SECONDS=0` on the same image, two trials each):
+
+| Target/s | Cache on: achieved, p95 | Cache off: achieved, p95 |
+| --- | --- | --- |
+| 2500 | 2497-2500, 1.6-2.2 ms | 2484-2490, 4.7-5.1 ms |
+| 3500 | 3490-3497, 1.8-3.7 ms | 3423-3491, 26-160 ms |
+| 5000 | **4591-4788**, 237-299 ms | 3623-3808, 376-381 ms |
+
+The saturation point of this endpoint rises from about 3 700 to about 4 700 requests/s (+25 %); the user lookup itself
+is cheap in PostgreSQL (0.009 ms, 540 000 calls in a run), so the gain is the JDBC round trip and entity hydration in the
+backend, which is what limits it. The lookup disappears from the statement list when the cache is on.
+
+**Last-seat race after all changes** (1000 contenders x 10 seats): 10 winners, 9 990 clean `409`, 0 unexpected;
+invariants, Redis lease owner check and the orphan-lease check all clean.
+
+## Findings (not fixed here)
+
+- **The `lock.timeout` query hint does nothing on PostgreSQL.** `BookingRepository.findByIdForUpdate` and
+  `PaymentRepository.findByIdForUpdate` declare `jakarta.persistence.lock.timeout = 3000`, but Hibernate's PostgreSQL
+  dialect only honours NOWAIT and SKIP LOCKED, so a row lock held elsewhere is waited for **indefinitely**. It surfaced
+  as a hung integration test (a booking locked by another transaction stalled the scheduler). The scheduler now sets a
+  real `lock_timeout` per transaction; the same fix is still needed for user cancellation and the payment flows.
+- With two backend instances both would scan the expired set. That is safe (status is re-checked under the lock) but
+  wasteful; `SELECT ... FOR UPDATE SKIP LOCKED` belongs with the multi-instance work.
+- Up to 500 payOS cancel calls per minute can now be queued on Boot's default async executor (unbounded queue); this is
+  why `max-per-run` exists.
+- `pg_stat_statements` with `track = all` is not free on two CPUs: use it to profile, not for latency runs.
+- `spring.jpa.open-in-view` is enabled, so public reads keep a pooled connection through JSON serialization. Turning it
+  off is a separate experiment (lazy-loading risk) and was not tried.
+- Not changed, for a product decision: caching the seat map (stale availability means more `409` on hold). Search and
+  flight detail could be cached briefly, with eviction on admin flight writes.

@@ -5,6 +5,7 @@
 #   reset                   drop all bookings, free every seat, flush Redis
 #   run <script.js> [env…]  run a k6 script (KEY=value pairs become k6 env); saves summary to results/
 #   warmup                  discard-run of mixed traffic so the JVM is warm; do this after every backend restart
+#   pgstats [n]             top n statements by total time and by calls since the last pgstats-reset
 #   invariants              check data invariants in PostgreSQL and lease ownership in Redis (exit 1 on violation)
 #   snapshot <seconds>      print key server-side numbers from Prometheus for the last <seconds>
 #   restart-backend [KEY=V] recreate the backend with env overrides (e.g. LT_HOLD_TTL=10)
@@ -36,7 +37,8 @@ wait_backend() {
 cmd=${1:-help}; shift || true
 case "$cmd" in
   up)
-    "${DC[@]}" up -d --build postgres redis backend prometheus grafana
+    # NO_BUILD=1 starts whatever image flightlt-backend:latest currently is (e.g. a retagged baseline).
+    "${DC[@]}" up -d $([ "${NO_BUILD:-0}" = 1 ] && echo --no-build || echo --build) postgres redis backend prometheus grafana
     "${DC[@]}" restart prometheus >/dev/null   # bind-mounted config changes are only read on start
     wait_backend ;;
   restart-backend)
@@ -68,6 +70,7 @@ case "$cmd" in
     run_name="$name-$stamp"
     envargs=()
     for kv in "$@"; do envargs+=(-e "$kv"); done
+    [ "${PGSTATS:-1}" = 1 ] && { "$0" pgstats-reset >/dev/null 2>&1 || true; }
     k6rc=0   # k6 exits 99 when a threshold fails; still take the server snapshot, then pass the code on
     LT_PASSWORD=$(cat "$RUNTIME/password") "${DC[@]}" --profile k6 run --rm --no-deps \
       -e LT_PASSWORD -e "RUN_NAME=$run_name" ${envargs[@]+"${envargs[@]}"} \
@@ -81,8 +84,31 @@ case "$cmd" in
     else
       echo "(no measured-window markers found; skipping server-side snapshot)"
     fi
+    [ "${PGSTATS:-1}" = 1 ] && { "$0" pgstats 8 2>&1 | tee "results/$run_name.pgstats.txt" || true; }
     echo "k6 exit code: $k6rc (0 = every threshold passed)"
     exit "$k6rc" ;;
+  pgstats-mode)
+    # on|off without restarting PostgreSQL: latency runs use off (tracking costs capacity on 2 CPUs), profiling runs on.
+    mode=${1:?on|off}; [ "$mode" = on ] && track=all || track=none
+    psql_exec -q -c "ALTER SYSTEM SET pg_stat_statements.track = '$track'" -c "SELECT pg_reload_conf()" >/dev/null
+    echo "pg_stat_statements.track = $track" ;;
+  pgstats-reset)
+    psql_exec -q -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" -c "SELECT pg_stat_statements_reset()" >/dev/null
+    echo "pg_stat_statements reset" ;;
+  pgstats)
+    n=${1:-10}
+    echo "-- top $n statements by total execution time (ms), with calls and mean ms --"
+    psql_exec -A -F ' | ' -c "SELECT round(total_exec_time::numeric,0) AS total_ms, calls, round(mean_exec_time::numeric,3) AS mean_ms, rows,
+      left(regexp_replace(query, '\s+', ' ', 'g'), 110) AS query
+      FROM pg_stat_statements WHERE query NOT ILIKE '%pg_stat_statements%' ORDER BY total_exec_time DESC LIMIT $n"
+    echo "-- top $n statements by calls --"
+    psql_exec -A -F ' | ' -c "SELECT calls, round(total_exec_time::numeric,0) AS total_ms, round(mean_exec_time::numeric,3) AS mean_ms,
+      left(regexp_replace(query, '\s+', ' ', 'g'), 110) AS query
+      FROM pg_stat_statements WHERE query NOT ILIKE '%pg_stat_statements%' ORDER BY calls DESC LIMIT $n"
+    psql_exec -At -c "SELECT 'total statements executed: ' || sum(calls) FROM pg_stat_statements WHERE query NOT ILIKE '%pg_stat_statements%'" ;;
+  explain)
+    # explain <sql file>: EXPLAIN (ANALYZE, BUFFERS) a statement from a file
+    psql_exec < "$1" ;;
   warmup)
     # A freshly started JVM (interpreter, cold JIT, empty caches) can be 10x slower; measured runs start warm.
     "$0" reset >/dev/null
