@@ -1,9 +1,5 @@
 pmOnFail: ignore
 
-# Native resolver used by eslint-import-resolver-typescript; required on clean CI installs.
+# Native resolver used by the import lint plugin.
 allowBuilds:
   unrs-resolver: true
-
-minimumReleaseAgeExclude:
-  - '@next/*'
-  - next

@@ -1,6 +1,5 @@
 'use client'
 
-import Image from 'next/image'
 
 import { createPortal } from 'react-dom'
 import { useState } from 'react'
@@ -78,7 +77,7 @@ export function BoardingPassModal({ isOpen, onClose, booking }: BoardingPassModa
             const arrDate = formatDate(flight.arrivalTime, 'en-GB', flight.dest.timezone)
             return <article key={ticket.id} className="ticket-card overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
               <div className="ticket-header flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#f59e0b] bg-[#102a56] px-5 py-4 text-white sm:px-6">
-                <div className="flex min-w-0 items-center gap-3"><span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-white p-1"><Image unoptimized width={32} height={32} src={`/airlines/${flight.airline.code}.svg`} alt={flight.airline.name} className="h-full w-full object-contain" onError={event => { event.currentTarget.style.display = 'none' }} /></span><div className="min-w-0"><h3 className="text-sm font-bold sm:text-base">{flight.airline.name}</h3><p className="mt-1 text-xs text-slate-300">{flight.flightNo} · {flight.aircraft?.model || 'Aircraft not provided'}</p></div></div>
+                <div className="flex min-w-0 items-center gap-3"><span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-white p-1"><img loading="lazy" decoding="async" width={32} height={32} src={`/airlines/${flight.airline.code}.svg`} alt={flight.airline.name} className="h-full w-full object-contain" onError={event => { event.currentTarget.style.display = 'none' }} /></span><div className="min-w-0"><h3 className="text-sm font-bold sm:text-base">{flight.airline.name}</h3><p className="mt-1 text-xs text-slate-300">{flight.flightNo} · {flight.aircraft?.model || 'Aircraft not provided'}</p></div></div>
                 <span className="text-xs font-semibold tracking-wider">{demoPayment ? 'DEMO E-TICKET' : 'E-TICKET'}</span>
               </div>
               <div className="ticket-body grid lg:grid-cols-[minmax(0,1fr)_240px]">

@@ -15,9 +15,6 @@ jobs:
     defaults:
       run:
         working-directory: frontend
-    env:
-      NEXT_TELEMETRY_DISABLED: '1'
-      BACKEND_API_URL: https://backend.example.invalid/api/v1
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,10 +27,10 @@ jobs:
       - name: Regression tests
         run: pnpm test
       - name: TypeScript
-        run: pnpm exec next typegen --webpack && pnpm typecheck
+        run: pnpm typecheck
       - name: Lint
         run: pnpm lint
       - name: Production dependency audit
         run: pnpm audit --prod
-      - name: Production build (Webpack)
+      - name: Production build (Vite)
         run: pnpm build

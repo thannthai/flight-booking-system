@@ -10,13 +10,7 @@ window.scrollTo=()=>{}
 HTMLElement.prototype.scrollIntoView=()=>{}
 global.IS_REACT_ACT_ENVIRONMENT=true
 const React=require('react'),{act}=React,{createRoot}=require('react-dom/client')
-const {AppRouterContext}=require('next/dist/shared/lib/app-router-context.shared-runtime')
-const {SearchParamsContext}=require('next/dist/shared/lib/hooks-client-context.shared-runtime')
-const router={
- push(url){window.history.pushState({},'',url);window.dispatchEvent(new dom.window.PopStateEvent('popstate'))},
- replace(url){window.history.replaceState({},'',url);window.dispatchEvent(new dom.window.PopStateEvent('popstate'))},
- back(){window.history.back()},forward(){window.history.forward()},refresh(){},prefetch:async()=>{},
-}
+const {BrowserRouter}=require('react-router-dom')
 const {api,invalidateAuth}=require('../lib/api.ts')
 const {AuthProvider}=require('../lib/auth-context.tsx')
 const {AuthModal}=require('../components/auth/AuthModal.tsx')
@@ -34,7 +28,7 @@ const booking={id:7,pnr:'ABCDEF',status:'PENDING',paymentDeadline:'2099-12-01T00
 const page=content=>({content,last:true,totalPages:1,totalElements:content.length,pageNumber:0,pageSize:100})
 let root,container
 const flush=()=>new Promise(r=>setTimeout(r,0))
-async function render(node){await act(async()=>{root.render(React.createElement(AppRouterContext.Provider,{value:router},React.createElement(SearchParamsContext.Provider,{value:new URLSearchParams(window.location.search)},React.createElement(AuthProvider,null,node))));await flush()})}
+async function render(node){await act(async()=>{root.render(React.createElement(BrowserRouter,null,React.createElement(AuthProvider,null,node)));await flush()})}
 const button=text=>[...container.querySelectorAll('button')].find(b=>b.textContent.includes(text))
 beforeEach(()=>{window.history.replaceState({},'', '/');sessionStorage.clear();localStorage.clear();invalidateAuth(false);global.fetch=async()=>authResponse();api.get=async()=>page([]);api.post=async()=>({});api.getBookingById=async()=>booking;container=document.getElementById('root');root=createRoot(container)})
 afterEach(async()=>{await act(async()=>root.unmount());Object.assign(api,{get:original.get,post:original.post,getBookingById:original.getBookingById});qr.toDataURL=original.qr})
@@ -63,7 +57,7 @@ test('guest login callback continues seat hold without reopening the login modal
 test('late flight response is ignored after selecting another date',async()=>{let resolveOld;let queries=0;api.get=async path=>{if(path.startsWith('/airlines'))return page([]);queries++;if(queries===1)return new Promise(r=>resolveOld=r);return page([{...flight,id:2,flightNo:'NEW-DATE'}])};await render(React.createElement(FlightResults,{searchParams:{originCode:'SGN',destinationCode:'SIN',departureDate:'2099-11-01',returnDate:null,passengers:{adults:1,children:0,infants:0},cabinClass:'ECONOMY'},onModify:()=>{},onSelectFlight:()=>{}}));const dateButtons=[...container.querySelectorAll('button')].filter(b=>b.textContent.includes('NOV'));await act(async()=>{dateButtons[dateButtons.length-1].click();await flush()});await act(async()=>{resolveOld(page([{...flight,flightNo:'STALE-DATE'}]));await flush()});assert.match(container.textContent,/NEW-DATE/);assert.doesNotMatch(container.textContent,/STALE-DATE/);const slider=container.querySelector('input[type="range"]');assert.ok(Number(slider.max)>=4500000);assert.match(container.textContent,/Simulated schedule/);assert.match(container.textContent,/No limit/)})
 test('ticket uses airport timezone and contains no fake operational boarding information',async()=>{await act(async()=>root.render(React.createElement(BoardingPassModal,{isOpen:true,onClose:()=>{},booking:{...booking,status:'COMPLETED',tickets:[{id:1,ticketNo:'REAL-123',flight,passengerName:'Tester',passengerType:'ADULT',status:'ISSUED',seat:{seatNo:'3A',cabinClass:'ECONOMY'},addOns:[]}]}})));assert.match(document.body.textContent,/12:05/);assert.match(document.body.textContent,/E-Tickets/);assert.match(document.body.textContent,/not an airline boarding pass/);assert.doesNotMatch(document.body.textContent,/Gate 06|Terminal 1|Official Boarding/);assert.match(document.body.textContent,/REAL-123/)})
 test('booking draft reload restores form; account switch removes prior contact and private storage',async()=>{
- const BookingApp=require('../app/page.tsx').default
+ const BookingApp=require('../src/routes/BookingApp.tsx').default
  const {getCurrentUser}=require('../lib/api.ts')
  await api.login({email:'tester@example.test',password:'test-only'})
  const form={contactInfo:{name:'PRIVATE ALICE',email:'alice@example.test',phone:'0123456789'},passengers:[{title:'Mr',name:'PRIVATE ALICE',dob:'1990-01-01',idType:'CITIZEN_ID',id:'123456789',idExpiry:'',nationality:'Vietnam'}],passengerAddOns:{}}
@@ -289,7 +283,7 @@ test('ready QR hides retry and displays provider metadata; old QR does not recre
 })
 
 test('payment URL restores booking without draft and Home does not reopen it',async()=>{
- const BookingApp=require('../app/page.tsx').default
+ const BookingApp=require('../src/routes/BookingApp.tsx').default
  let posts=0,reads=0
  qr.toDataURL=async()=> 'data:image/png;base64,EXISTING'
  api.post=async()=>{posts++;throw Error('must not create')}
@@ -316,7 +310,7 @@ test('pending history shows deadline and stops offering payment when it has pass
 })
 
 test('guest payment URL requires login without reading private booking or saving a draft',async()=>{
- const BookingApp=require('../app/page.tsx').default
+ const BookingApp=require('../src/routes/BookingApp.tsx').default
  global.fetch=async()=>({ok:false,status:401,json:async()=>({})})
  let reads=0
  api.get=async()=>{reads++;throw Error('must not read private payment')}

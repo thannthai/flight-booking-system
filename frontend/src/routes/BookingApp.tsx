@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback, useLayoutEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { HomePage } from '@/components/home-page'
 import type { SearchParams } from '@/lib/checkout-model'
 import { FlightResults } from '@/components/flights/FlightResults'
@@ -54,6 +55,7 @@ export default function BookingApp() {
 }
 
 function BookingFlow() {
+  const navigate = useNavigate()
   const { user, openAuthModal } = useAuth()
   const [initial] = useState(() => initialBookingState(user?.id ?? null))
   const [view, setView] = useState<BookingStep>(initial.view)
@@ -101,7 +103,7 @@ function BookingFlow() {
         url.searchParams.set('step', newView)
         if (newView !== 'payment') url.searchParams.delete('bookingId')
       }
-      window.history.pushState({ step: newView }, '', url.toString())
+      navigate({ pathname: url.pathname, search: url.search, hash: url.hash }, { state: { step: newView } })
     }
   }
 
@@ -220,7 +222,9 @@ function BookingFlow() {
         const url = new URL(window.location.href)
         url.searchParams.set('step', 'payment')
         url.searchParams.set('bookingId', String(booking.id))
-        window.history.replaceState({ step: 'payment' }, '', url.toString())
+        navigate({ pathname: url.pathname, search: url.search, hash: url.hash }, {
+          replace: true, state: { step: 'payment' },
+        })
       }}
       onBack={() => navigateTo('seats')} 
       onHome={handleHome} 

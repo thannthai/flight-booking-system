@@ -1,6 +1,5 @@
 'use client'
 
-import Image from 'next/image'
 
 import { useDialog } from '@/lib/use-dialog'
 import { useState, useEffect, useCallback } from 'react'
@@ -211,7 +210,7 @@ function MyBookingsContent({ isOpen, onClose, onPayBooking }: MyBookingsModalPro
                         {flights.length ? flights.map(flight => (
                           <div key={flight.id} className="flex items-center gap-4">
                             <div className="size-10 bg-slate-50 rounded-xl p-1 border border-slate-100 flex items-center justify-center shrink-0">
-                              <Image unoptimized width={32} height={32}
+                              <img loading="lazy" decoding="async" width={32} height={32}
                                 src={`/airlines/${flight.airline?.code}.svg`}
                                 alt={flight.airline?.name || 'Airline'}
                                 className="h-full w-full object-contain"

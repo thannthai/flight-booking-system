@@ -1,9 +1,8 @@
-<!-- BEGIN:nextjs-agent-rules -->
+# Hướng dẫn frontend
 
-## This is NOT the Next.js you know
+Áp dụng hướng dẫn chung trong [AGENTS.md](../AGENTS.md).
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->
+- Vite tải `index.html` và `src/main.tsx`. React Router quản lý `/` và `/payment/:result`. Các bước checkout dùng query parameters và draft state hiện có trên `/`.
+- Trình duyệt gọi API cố định qua `/api/v1` cùng origin. Vite dev proxy đọc upstream từ `BACKEND_API_URL`. nginx chuyển tiếp API ở production, đặt `no-cache` cho `index.html` và cache dài cho asset có hash. [Cấu hình mẫu](nginx.conf)
+- Giữ access token trong bộ nhớ và refresh qua cookie HttpOnly do backend cấp. Giữ single-flight refresh, Web Locks giữa các tab, epoch fencing, dọn draft theo tài khoản và chặn tự gửi lại yêu cầu đặt vé khi chưa rõ kết quả.
+- Chạy `pnpm test`, `pnpm typecheck`, `pnpm lint` và `pnpm build` tại thư mục này. Chạy `pnpm test:e2e` sau khi build với Chromium. Node/jsdom kiểm tra proxy qua loopback. Playwright chạy Vite Preview với API giả lập.

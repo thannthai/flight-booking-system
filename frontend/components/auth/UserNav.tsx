@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
+import { useNavigate } from 'react-router-dom'
 import { DemoGuide } from '@/components/DemoGuide'
 import { useAuth } from '@/lib/auth-context'
 import { LogOut, ChevronDown, ShieldCheck, Mail, Phone, Users, Ticket } from 'lucide-react'
@@ -9,7 +9,7 @@ import { PassengerDirectoryModal } from '@/components/passenger/PassengerDirecto
 import { MyBookingsModal } from '@/components/booking/MyBookingsModal'
 
 export function UserNav() {
-  const router = useRouter()
+  const navigate = useNavigate()
   const { user, isAuthenticated, openAuthModal, logout, authError } = useAuth()
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [passengerModalOpen, setPassengerModalOpen] = useState(false)
@@ -156,7 +156,7 @@ export function UserNav() {
       <MyBookingsModal 
         isOpen={myBookingsOpen} 
         onClose={() => setMyBookingsOpen(false)} 
-        onPayBooking={booking => router.push(`/payment/status?bookingId=${booking.id}`)}
+        onPayBooking={booking => navigate(`/payment/status?bookingId=${booking.id}`)}
       />
     </>
   )

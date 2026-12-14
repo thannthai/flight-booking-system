@@ -1,6 +1,5 @@
 'use client'
 
-import Image from 'next/image'
 
 import { SkywayBrand } from '@/components/SkywayBrand'
 
@@ -105,7 +104,7 @@ function PassengerDetailsForm({
             <div className="flex flex-col gap-3">
               {/* Outbound */}
               <div className="flex items-center gap-4">
-                <Image unoptimized width={56} height={36} src={`/airlines/${flight.logo}.svg`} alt={flight.airline} className="h-9 w-14 object-contain bg-white rounded-lg p-1" />
+                <img loading="lazy" decoding="async" width={56} height={36} src={`/airlines/${flight.logo}.svg`} alt={flight.airline} className="h-9 w-14 object-contain bg-white rounded-lg p-1" />
                 <div>
                   <p className="text-base font-bold text-white">
                     {returnFlight && <span className="text-[10px] px-2 py-0.5 rounded bg-blue-500/30 text-blue-200 mr-2 uppercase font-black tracking-wider">Outbound</span>}
@@ -126,7 +125,7 @@ function PassengerDetailsForm({
               {/* Return (if present) */}
               {returnFlight && (
                 <div className="flex items-center gap-4 pt-2 border-t border-white/10">
-                  <Image unoptimized width={56} height={36} src={`/airlines/${returnFlight.logo}.svg`} alt={returnFlight.airline} className="h-9 w-14 object-contain bg-white rounded-lg p-1" />
+                  <img loading="lazy" decoding="async" width={56} height={36} src={`/airlines/${returnFlight.logo}.svg`} alt={returnFlight.airline} className="h-9 w-14 object-contain bg-white rounded-lg p-1" />
                   <div>
                     <p className="text-base font-bold text-white">
                       <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/30 text-amber-200 mr-2 uppercase font-black tracking-wider">Return</span>

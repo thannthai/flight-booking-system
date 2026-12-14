@@ -1,7 +1,6 @@
 'use client'
 
-import Image from 'next/image'
-import { useRouter } from 'next/navigation'
+import { useNavigate } from 'react-router-dom'
 
 import { SkywayBrand } from '@/components/SkywayBrand'
 
@@ -46,7 +45,7 @@ export function VietQRPayment(props: Props) {
 
 function PaymentCheckout({ flight, returnFlight, seats = [], returnSeats = [], passengerData, bookingData, holdExpiresAt, bookingId, onBookingCreated, onBack, onHome }: Props) {
   const { user } = useAuth()
-  const router = useRouter()
+  const navigate = useNavigate()
   const id = bookingId || bookingData?.id
   const [snapshot, setSnapshot] = useState<PaymentSnapshot | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -229,7 +228,7 @@ function PaymentCheckout({ flight, returnFlight, seats = [], returnSeats = [], p
               </> : <div className={`flex flex-col items-center text-center ${view === 'pending' && !error ? '' : 'min-h-64 justify-center'}`}>
                 {view === 'pending' && !error ? <>
                   <h2 className="mb-3 text-base font-semibold text-[#102a56]">{demo ? 'Simulated payment' : 'Scan to pay'}</h2>
-                  {qr && <Image unoptimized width={280} height={280} src={qr} alt={demo ? 'Demo QR — not payable' : 'Payment QR supplied by payOS'} className={`h-auto w-full rounded-lg border border-slate-200 bg-white p-2 ${demo ? 'max-w-52' : 'max-w-64'}`} />}
+                  {qr && <img decoding="async" width={280} height={280} src={qr} alt={demo ? 'Demo QR — not payable' : 'Payment QR supplied by payOS'} className={`h-auto w-full rounded-lg border border-slate-200 bg-white p-2 ${demo ? 'max-w-52' : 'max-w-64'}`} />}
 
                   <p className="mt-3 max-w-64 text-xs leading-relaxed text-slate-600">{demo ? 'Sample QR only — not payable.' : 'Scan with your banking app and verify the details. Payment status updates automatically.'}</p>
                 </> : <p className="max-w-sm text-sm text-slate-600">{error ? 'Payment could not be loaded. See the error and retry.' : view ? 'Payment is not available. See the current status.' : 'Loading payment…'}</p>}
@@ -270,7 +269,7 @@ function PaymentCheckout({ flight, returnFlight, seats = [], returnSeats = [], p
         </div>}
         {id && snapshot && view !== 'success' && <details className={`rounded-2xl border border-slate-200 bg-white ${terminal ? 'mt-6 p-6 sm:p-8' : 'mt-5 p-5'}`}><summary className="cursor-pointer font-semibold text-[#102a56]">Trip details</summary><div className="mt-5"><TripSummary booking={snapshot.booking} /></div></details>}
       </div>
-      <MyBookingsModal isOpen={showBookings} onClose={() => setShowBookings(false)} onPayBooking={booking => router.push(`/payment/status?bookingId=${booking.id}`)} />
+      <MyBookingsModal isOpen={showBookings} onClose={() => setShowBookings(false)} onPayBooking={booking => navigate(`/payment/status?bookingId=${booking.id}`)} />
       <BoardingPassModal isOpen={showTickets && view === 'success'} onClose={() => setShowTickets(false)} booking={snapshot?.booking || null} />
     </main>
   )

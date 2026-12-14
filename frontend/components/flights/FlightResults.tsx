@@ -1,6 +1,5 @@
 'use client'
 
-import Image from 'next/image'
 
 import { SkywayBrand } from '@/components/SkywayBrand'
 
@@ -52,7 +51,7 @@ function FlightCard({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-3">
             {!imgError ? (
-              <Image unoptimized width={64} height={40}
+              <img loading="lazy" decoding="async" width={64} height={40}
                 src={`/airlines/${flight.airline.code}.svg`} 
                 alt={flight.airline.name} 
                 className="h-10 w-16 object-contain rounded-lg border border-slate-100 p-1 bg-white"

@@ -13,8 +13,6 @@ export class ApiError extends Error {
 }
 
 export function getBaseUrl(): string {
-  const url = process.env.NEXT_PUBLIC_API_URL ?? '/api/v1'
-  if (url.replace(/\/$/, '') !== '/api/v1') throw new Error('NEXT_PUBLIC_API_URL must be /api/v1; configure server-only BACKEND_API_URL for the proxy.')
   return '/api/v1'
 }
 
