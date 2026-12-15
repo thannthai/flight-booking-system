@@ -40,7 +40,7 @@ Status describes the current implementation. Deployed provider integration requi
 | Passenger directory | Save, edit, quickfill and remove own passenger entries. Document-only removal is unsupported. | Implemented within this scope |
 | Demo | Try the booking flow through one shared account and simulated payment. | Implemented; enabled explicitly on demo/dev backends |
 | Administration | Maintain airports, airlines, aircraft and flights through APIs. A flight with bookings cannot be deleted or have its airline, aircraft or route changed; changing the aircraft of an unbooked flight rebuilds its seat map. Cancelling a flight does not yet refund or notify existing bookings. | Implemented |
-| Notifications | Email and in-app notifications; confirmation is shown in the web app instead. | Planned; not implemented |
+| Notifications | Ticket email to the booking contact after successful payment, with retries through a transactional outbox. The payment result and My Bookings show confirmation in the web app. | Ticket email implemented when SMTP is configured. In-app notification inbox remains planned. |
 | Voucher/refund workflows | Voucher validation, completed-booking cancellation approval and refund execution. | Planned; no complete workflow |
 
 ## 5. Main user flows
@@ -56,7 +56,7 @@ A guest registers or signs in; Try demo uses one shared demo account. The applic
 3. Enter passenger/contact details and optional add-ons.
 4. Select seats, sign in if needed and obtain a hold.
 5. Explicitly confirm the booking and receive its reference and final total.
-6. Pay using the supplied QR or payOS checkout, then view confirmation and tickets after backend verification.
+6. Pay using the supplied QR or payOS checkout, then view confirmation and tickets after backend verification. If SMTP is configured, the booking contact receives the ticket email.
 
 The shared demo account confirms a simulated payment instead of transferring money through payOS; ordinary registered accounts keep the live payment flow. The route map illustrates the airport connection, not a live aircraft position or operational flight path.
 

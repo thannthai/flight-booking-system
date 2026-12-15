@@ -7,7 +7,7 @@
 ![Redis 7](https://img.shields.io/badge/Redis-7-334155?style=flat-square&logo=redis&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-334155?style=flat-square&logo=typescript&logoColor=white)
 
-**[Live Demo ↗](https://skywaybooking.vercel.app/)** · [Technical Highlights](#technical-highlights) · [Run Locally](#run-locally) · [Documentation](#documentation)
+**[Run the demo locally](#chạy-demo-local-bằng-docker-compose)** · [Technical Highlights](#technical-highlights) · [Documentation](#documentation)
 
 A full-stack flight booking application for searching flights, selecting seats, managing passengers and completing checkout through payOS. Built with a Spring Boot backend and Vite + React frontend, it focuses on consistent reservations under concurrent requests and asynchronous payment confirmation.
 
@@ -25,7 +25,7 @@ Flights marked `DEMO` are simulated inventory. Printed e-tickets are demo bookin
 - **Authentication:** registration, login, refresh and logout with account-bound checkout cleanup.
 - **Administration APIs:** airport, airline, aircraft and flight management.
 
-Khách nhận email vé điện tử sau khi thanh toán thành công. Xác nhận cũng hiển thị trong trang kết quả và My Bookings. Voucher application and refund execution remain planned workflows.
+Khách nhận email vé điện tử sau khi thanh toán thành công nếu backend đã cấu hình SMTP. Xác nhận cũng hiển thị trong trang kết quả và My Bookings. Voucher application and refund execution remain planned workflows.
 
 ## Technical Highlights
 

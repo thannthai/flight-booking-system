@@ -8,7 +8,7 @@ The shared demo account uses simulated payment without transferring money. Ordin
 
 ## Run the demo
 
-Complete the database, Redis and JWT setup in [README](../README.md), then configure these backend environment variables:
+For the current version, start with the [local Docker Compose demo](../README.md#chạy-demo-local-bằng-docker-compose). It includes PostgreSQL, Redis, the frontend and Mailpit. To run the backend separately, complete the database, Redis and JWT setup in [README](../README.md), then configure these backend environment variables:
 
 ```dotenv
 SPRING_PROFILES_ACTIVE=demo
@@ -29,6 +29,7 @@ Flight data must already be available; enabling demo payment does not create fli
 3. Use **Fill sample details** or enter fictional passenger information. Sample fill preserves existing values.
 4. Choose seats, review the reservation and create the booking.
 5. Select **Confirm Demo Payment**, then view tickets or My Bookings.
+6. If running Compose, open [Mailpit on localhost](http://127.0.0.1:8025) to see the ticket email sent to the booking's contact address.
 
 The demo QR is non-payable. Pending reservations can resume payment from My Bookings while their original deadline remains valid; cancelled or expired bookings cannot be completed.
 

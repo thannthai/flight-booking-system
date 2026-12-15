@@ -132,7 +132,7 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant P as payOS
 
-    S->>DB: Find up to 50 PENDING bookings whose deadline passed more than 90 seconds ago
+    S->>DB: Find PENDING bookings whose deadline passed more than 90 seconds ago, in batches
     loop each booking, in its own transaction
         S->>DB: Lock booking, recheck it is still PENDING and overdue
         S->>DB: Pending payment to EXPIRED, booking to CANCELLED, tickets to CANCELLED
@@ -142,6 +142,7 @@ sequenceDiagram
 ```
 
 - The deadline is set once at booking creation and copied to the payment's expiry; nothing on the client can move it.
+- Defaults are 100 bookings per batch, up to 500 attempts per tick and a 45-second processing budget.
 - The 90-second grace period lets a webhook for a payment made just before the deadline arrive and complete the booking before cleanup runs. Because the webhook locks the booking first, only one of the two wins.
 - Seats are released by the same conditional update used for user cancellation, so a seat that another active booking owns is never freed.
 
