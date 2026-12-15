@@ -6,6 +6,8 @@ PostgreSQL stores accounts, flight inventory, reservations, tickets, payments an
 
 Redis separately manages temporary seat leases and authentication state. PostgreSQL remains authoritative for persisted business outcomes.
 
+The [data dictionary](03a-data-dictionary.md) lists every application column with its business meaning, PostgreSQL type, nullability, default and related constraints or indexes. It includes commands to regenerate the dictionary and detect schema drift.
+
 ## 2. Tables and relationships
 
 ### 2.1 Table overview

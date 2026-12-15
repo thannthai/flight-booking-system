@@ -1,0 +1,244 @@
+{
+  "add_on_services": {
+    "purpose": "Stores purchased extras per ticket with the description and price used at checkout.",
+    "columns": {
+      "ticket_id": "Ticket the extra belongs to, so it follows the traveler and flight leg.",
+      "service_type": "Category used to distinguish baggage, meals and insurance.",
+      "description": "Purchased option label captured at booking time.",
+      "price": "Unit price captured at booking time.",
+      "quantity": "Number of units of the purchased extra; defaults to one."
+    }
+  },
+  "aircrafts": {
+    "purpose": "Describes aircraft assigned to flights and their configured cabin capacities.",
+    "columns": {
+      "airline_code_id": "Owning airline, stored as a row ID despite the column name.",
+      "model": "Aircraft model shown in flight information.",
+      "total_seats": "Configured total cabin capacity.",
+      "business_seats": "Business-class capacity used to build flight inventory.",
+      "economy_seats": "Economy-class capacity used to build flight inventory.",
+      "registration_no": "Unique aircraft registration used to distinguish aircraft of the same model."
+    }
+  },
+  "airlines": {
+    "purpose": "Stores airline catalog entries used by aircraft and scheduled flights.",
+    "columns": {
+      "code": "Unique carrier code used to identify the airline.",
+      "name": "Carrier name displayed in search and booking details.",
+      "logo_url": "Optional carrier branding image URL.",
+      "free_baggage": "Catalog flag for included baggage.",
+      "extra_baggage_fee": "Catalog unit fee for extra checked baggage per kilogram."
+    }
+  },
+  "airports": {
+    "purpose": "Stores airport catalog entries for flight search, route maps and local schedule display.",
+    "columns": {
+      "iata_code": "Unique airport code used in route search and display.",
+      "name": "Airport name shown in location selection and itineraries.",
+      "city": "City label used in location search and display.",
+      "country": "Country label used to identify the airport location.",
+      "latitude": "Optional latitude for route map positioning.",
+      "longitude": "Optional longitude for route map positioning.",
+      "timezone": "IANA time zone for displaying or interpreting schedules in airport-local time."
+    }
+  },
+  "audit_logs": {
+    "purpose": "Schema support for administrative change records. The application does not implement an audit-log workflow.",
+    "columns": {
+      "admin_id": "Account associated with the administrative action.",
+      "entity_type": "Type label for the resource affected by the action.",
+      "entity_id": "Identifier of that resource, interpreted together with its type.",
+      "action": "Operation recorded for the affected resource.",
+      "before_value": "Optional JSON snapshot of the resource before the action.",
+      "after_value": "Optional JSON snapshot of the resource after the action."
+    }
+  },
+  "booking": {
+    "purpose": "Stores a customer's reservation, price and contact details, and the deadline for payment.",
+    "columns": {
+      "pnr": "Unique customer-facing booking reference used in confirmations and ticket email.",
+      "user_id": "Account that owns the booking and normally pays for it.",
+      "trip_type": "Classifies the itinerary as one-way or round trip.",
+      "base_amount": "Server-calculated pre-tax booking subtotal, including purchased add-ons.",
+      "tax_amount": "Tax charged on the booking subtotal.",
+      "discount_amount": "Recorded discount amount; the current checkout leaves it at zero.",
+      "total_amount": "Server-calculated final amount due.",
+      "status": "Reservation lifecycle state used by checkout, cancellation and expiry.",
+      "cancel_reason": "Reason recorded for cancellation, including automatic payment expiry.",
+      "cancelled_by": "Account that cancelled the booking; automatic expiry has no actor.",
+      "cancelled_at": "Time the booking was cancelled.",
+      "voucher_id": "Optional discount definition reference reserved for voucher use.",
+      "contact_name": "Name supplied for booking correspondence; nullable in the schema for historical rows.",
+      "contact_email": "Booking contact address used for the e-ticket email; nullable in the schema for historical rows.",
+      "contact_phone": "Booking contact telephone; nullable in the schema for historical rows.",
+      "payment_deadline": "Backend-owned cutoff set when the booking is created; payment attempts and expiry use this timestamp."
+    },
+    "rules": {
+      "idx_booking_user_id": "Supports listing and looking up a customer's reservations.",
+      "idx_booking_status_deadline": "Restricts the scheduler's deadline lookup to pending reservations."
+    }
+  },
+  "booking_legs": {
+    "purpose": "Connects a reservation to the ordered flight occurrences in its itinerary.",
+    "columns": {
+      "booking_id": "Reservation that contains this leg.",
+      "flight_id": "Scheduled flight reserved on this leg.",
+      "leg_order": "Position in the itinerary for consistently ordering outbound and return flights.",
+      "direction": "Outbound or return label used to distinguish journey segments."
+    }
+  },
+  "flight_seats": {
+    "purpose": "Stores per-flight seat inventory, pricing and the persisted owner and deadline of a hold.",
+    "columns": {
+      "flight_id": "Flight occurrence whose cabin this seat belongs to.",
+      "seat_no": "Passenger-facing seat label; unique within its flight.",
+      "cabin_class": "Cabin used for selection and pricing eligibility.",
+      "status": "Inventory state used by conditional hold and booking updates.",
+      "price": "Adult fare associated with this seat before booking tax and add-ons.",
+      "held_until": "Persisted hold expiry; retries use the original deadline and an expired hold can be replaced.",
+      "held_by_user": "Account that owns the hold; the conditional booking update validates this owner and the deadline."
+    },
+    "rules": {
+      "idx_flight_seats_held": "Indexes held seats by deadline for expiry lookups.",
+      "idx_flight_seats_held_by_user": "V13 supports counting a single user's live holds for the hold limit.",
+      "idx_flight_seats_status": "Supports finding seats in a flight by inventory status.",
+      "uq_flight_seats_flight_seat": "Prevents duplicate seat labels for the same flight occurrence."
+    }
+  },
+  "flights": {
+    "purpose": "Stores scheduled flight occurrences, their routes, aircraft and base fares.",
+    "columns": {
+      "flight_no": "Flight number displayed to passengers. The departure time distinguishes scheduled occurrences.",
+      "airline_code_id": "Operating airline, stored as a catalog row ID despite the column name.",
+      "aircraft_id": "Assigned aircraft whose cabin configuration defines the seat inventory.",
+      "origin_iata_id": "Departure airport and source of the departure time zone.",
+      "dest_iata_id": "Arrival airport and source of the arrival time zone.",
+      "departure_time": "Scheduled departure instant used for route/date search and sellability checks.",
+      "arrival_time": "Scheduled arrival instant used for itinerary display and duration.",
+      "status": "Operating state used in flight administration and booking eligibility.",
+      "base_price": "Published adult base fare used in search and as the basis for infant fares.",
+      "source": "Marks manually maintained flights and generated demo inventory."
+    },
+    "rules": {
+      "idx_flights_search": "Supports searching by airport pair and departure time.",
+      "uq_demo_flight_no": "Enforces unique generated demo flight numbers among demo records.",
+      "uq_flights_flight_no_dep_time": "Prevents duplicate occurrences with the same flight number and departure instant."
+    }
+  },
+  "notifications": {
+    "purpose": "Stores ticket email outbox jobs and delivery outcomes. Payment confirmation writes the ticket snapshot in the same transaction.",
+    "columns": {
+      "booking_id": "Booking associated with this notification and the deduplication key for ticket email.",
+      "user_id": "Booking account associated with the notification.",
+      "type": "Notification category; the delivery worker processes TICKET_ISSUED.",
+      "recipient_email": "Recipient captured from the booking contact at enqueue time.",
+      "status": "Delivery state distinguishing queued, claimed, sent and failed work.",
+      "error_message": "Short failure marker, such as SMTP_FAILURE or ATTEMPTS_EXHAUSTED.",
+      "sent_at": "Database timestamp recorded after the SMTP send succeeds.",
+      "attempts": "Number of delivery claims; also fences updates from a worker whose claim was superseded.",
+      "next_attempt_at": "When a pending job is first eligible or becomes eligible again after retry backoff.",
+      "locked_until": "Lease expiry on a claimed job. An expired claim can be reclaimed by another worker.",
+      "text_body": "Plain-text ticket email snapshot used for delivery and retries.",
+      "html_body": "HTML ticket email snapshot used for delivery and retries."
+    },
+    "rules": {
+      "idx_notifications_ticket_due": "V14 matches the worker's due-time lookup for pending jobs and expired claims.",
+      "notifications_outbox_state_check": "V14 requires a due time for pending work, a lease for claimed work, and both body variants for queued ticket email.",
+      "uq_notifications_ticket_issued": "V14 permits only one ticket email outbox row per booking while leaving other notification types unrestricted by this index."
+    }
+  },
+  "passenger_documents": {
+    "purpose": "Stores identity details supplied for travelers in bookings and the customer directory.",
+    "columns": {
+      "passenger_id": "Traveler associated with the document.",
+      "identity_type": "Supported class of identification, used with the number for matching.",
+      "identity_number": "Document number; customers can save the same document in different directories.",
+      "identity_expiry": "Optional expiration date supplied for the document."
+    },
+    "rules": {
+      "idx_passenger_documents_identity": "V13 supports duplicate-passenger checks by document type and normalized number without imposing global uniqueness."
+    }
+  },
+  "passengers": {
+    "purpose": "Stores traveler information for saved directory entries and retained ticket references.",
+    "columns": {
+      "user_id": "Directory owner when set. A booking-only or detached passenger has no directory owner.",
+      "full_name": "Traveler name used on tickets and in the directory.",
+      "date_of_birth": "Birth date used to determine the fare category on the first departure date.",
+      "gender": "Traveler gender value captured by the passenger form.",
+      "nationality": "Optional nationality collected with passenger details.",
+      "guardian_id": "Accompanying passenger reference used to associate a lap infant with their adult guardian."
+    }
+  },
+  "payments": {
+    "purpose": "Stores checkout attempts, payment-provider data, and the receipt and refund-review outcome.",
+    "columns": {
+      "booking_id": "Reservation to which the payment attempt belongs.",
+      "provider": "Payment provider or simulation marker used to route payment operations.",
+      "provider_txn_id": "Unique receipt reference returned by the provider or supplied by the local demo confirmation.",
+      "amount": "Expected amount, checked against the verified receipt before issuance.",
+      "currency": "Payment currency; the schema defaults to VND.",
+      "status": "Payment lifecycle state including on-time success and payment after a terminal outcome.",
+      "callback_data": "Stored callback details used to retain provider evidence with the payment.",
+      "paid_at": "Receipt time used to check whether settlement met the booking's deadline.",
+      "order_code": "Unique merchant order identifier sent to or returned by payOS, used to match the webhook to the local attempt.",
+      "payment_url": "Provider checkout URL saved for reuse and payment resumption.",
+      "qr_code": "Provider QR payload rendered by the checkout UI when applicable.",
+      "expired_at": "Payment attempt expiry copied from the booking's deadline.",
+      "refund_status": "Records whether a receipt requires refund review or has been marked refunded.",
+      "bank_bin": "Provider-supplied bank identifier for transfer instructions.",
+      "account_number": "Provider-supplied destination account number shown at checkout.",
+      "account_name": "Provider-supplied destination account name shown at checkout.",
+      "transfer_description": "Provider-supplied transfer memo shown at checkout.",
+      "transfer_amount": "Provider-supplied transfer amount shown at checkout."
+    },
+    "rules": {
+      "idx_payments_order_code": "Explicit order-code lookup index in addition to the backing unique index.",
+      "idx_payments_single_pending_per_booking": "Prevents competing pending attempts for one booking while preserving payment history.",
+      "payments_order_code_key": "Keeps an order identifier mapped to a single payment attempt."
+    }
+  },
+  "tickets": {
+    "purpose": "Links a traveler to a reserved leg and any assigned seat, with the fare and issuance state.",
+    "columns": {
+      "booking_id": "Reservation that owns this ticket.",
+      "booking_leg_id": "Booked leg on which the passenger travels.",
+      "passenger_id": "Traveler to whom the ticket belongs.",
+      "flight_seat_id": "Assigned seat for a seated traveler; lap-infant tickets have no seat.",
+      "ticket_no": "Ticket identifier generated when the booking is created and displayed once issued.",
+      "passenger_type": "Fare category captured when the booking is created.",
+      "price": "Traveler fare captured for this flight leg.",
+      "status": "Entitlement state used to track pending, issued and cancelled tickets.",
+      "issued_at": "Receipt timestamp recorded on the ticket when successful payment triggers issuance."
+    },
+    "rules": {
+      "idx_tickets_booking_id": "Supports fetching tickets for a reservation.",
+      "idx_tickets_passenger_id": "V13 supports finding tickets linked to a passenger during duplicate-booking checks."
+    }
+  },
+  "users": {
+    "purpose": "Stores customer and administrator accounts, with credentials and access role.",
+    "columns": {
+      "email": "Unique login identifier and JWT subject.",
+      "password_hash": "BCrypt verifier used to authenticate the account without storing its original password.",
+      "full_name": "Account display name.",
+      "phone": "Unique account telephone, separate from a reservation's contact phone.",
+      "role": "Authority distinguishing customer and administrative access.",
+      "demo_alias": "Nullable, unique marker that allows the demo flow to select its configured account without claiming a regular account."
+    }
+  },
+  "vouchers": {
+    "purpose": "Schema support for discount definitions and redemption limits. Checkout does not apply vouchers today.",
+    "columns": {
+      "code": "Unique voucher identifier intended for customer redemption.",
+      "discount_type": "Indicates a percentage or fixed-amount discount.",
+      "value": "Discount value interpreted according to the discount type.",
+      "usage_limit": "Intended upper bound on the number of redemptions.",
+      "used_count": "Counter reserved for recorded redemptions.",
+      "conditions": "Optional JSON eligibility criteria reserved for a voucher workflow.",
+      "valid_from": "Start date of the intended redemption window.",
+      "valid_until": "End date of the intended redemption window.",
+      "version": "Reserved optimistic-lock version for coordinating updates to a voucher row."
+    }
+  }
+}
