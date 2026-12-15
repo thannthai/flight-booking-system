@@ -40,24 +40,31 @@ A flight reservation system built with Spring Boot and React. Travelers can sear
 flowchart LR
     Browser["Browser"]
     Nginx["nginx<br/>React SPA and API proxy"]
-    Backend["Spring Boot<br/>Modular monolith"]
+    subgraph Backend["Spring Boot · Modular monolith"]
+        B1["Instance #1"]
+        B2["Instance #2 · optional"]
+    end
     Postgres[(PostgreSQL)]
     Redis[(Redis)]
     PayOS["payOS"]
     SMTP["SMTP<br/>Mailpit in local Compose"]
 
     Browser -->|SPA and same-origin API requests| Nginx
-    Nginx -->|REST /api/v1| Backend
+    Nginx -->|REST /api/v1| B1
+    Nginx -.->|Scale override| B2
     Backend -->|Business records and email outbox| Postgres
-    Backend -->|Seat leases, refresh-token records and logout blacklist, rate-limit counters| Redis
+    Backend --> Redis
     Backend -->|Create checkout link| PayOS
-    PayOS -->|Payment webhook| Backend
+    PayOS -->|Webhook on public deployment| Nginx
     Backend -->|Send ticket email| SMTP
+    style B2 stroke-dasharray: 5 4
 ```
 
-In development, Vite serves the SPA and proxies `/api/v1` on the same origin. The backend can run as two replicas behind nginx with shared PostgreSQL and Redis.
+The default Compose stack runs one Spring Boot instance. With [the scale override](docker-compose.scale.yml), nginx distributes API requests in round-robin across two replicas that share PostgreSQL and Redis. In development, Vite serves the SPA and proxies `/api/v1` on the same origin.
 
-Spring Boot runs one modular monolith with `auth`, catalog (`airport`, `airline`, `aircraft`), `flight`, `booking`, `payment` and `notification` modules, plus shared `common` infrastructure. [ArchitectureTest](backend/src/test/java/com/thanh/backend/ArchitectureTest.java) uses ArchUnit to enforce allowed module dependencies and layer rules. See [System Architecture](docs/02-system-architecture.md) for the module graph and deployment details.
+Redis stores seat leases, refresh-token records, the logout blacklist and rate-limit counters.
+
+Each Spring Boot instance runs the same modular monolith with `auth`, catalog (`airport`, `airline`, `aircraft`), `flight`, `booking`, `payment` and `notification` modules, plus shared `common` infrastructure. [ArchitectureTest](backend/src/test/java/com/thanh/backend/ArchitectureTest.java) uses ArchUnit to enforce allowed module dependencies and layer rules. See [System Architecture](docs/02-system-architecture.md) for the module graph and deployment details.
 
 ## Database Design
 
